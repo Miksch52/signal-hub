@@ -1,0 +1,343 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Stammdaten-Verzeichnis des Aktienuniversums (seit 2026-12-01).
+
+Fuehrt die vorhandenen Quellen zu EINER Datei zusammen, ohne neue Kurse zu
+holen:
+
+  * Trend-Screener (signals.json, ~2.100 Werte: RS, Trend-Template-Punkte,
+    Leader/Minervini/Code 33/VCP, Kurs, Abstand zum 52W-Hoch/-Tief, SMA50)
+  * Markets 360 (CSV: Name, Sektor nach TradingView-Einteilung)
+  * Signal-Hub signals.json (Sektor/Branche/Name nach Yahoo, nur Treffer)
+  * lokale Profil-Caches (profil_cache.json des Scorers, universum_profil.json)
+
+Ergebnis: data/universum.json. Daraus baut das Minervini Dashboard die
+aufklappbare Werteliste je Sektor-ETF (Tab Sektoren). Der Trend-Screener liefert
+fuer US-Werte keinen Sektor - er wird aus den Quellen oben ergaenzt; Luecken
+fuellt ein kleiner Profilabruf in Portionen (--backfill N, Cache in
+universum_profil.json, in der Cloud ueber R2 _state/ gesichert; Yahoo, bei
+US-Werten Nasdaq als Zweitquelle).
+
+Sektor-Schluessel sind die elf SPDR-Sektor-ETFs (XLK ...), damit die Liste zur
+Performance-Tabelle des Dashboards passt. Die Zuordnung aus Yahoo-, Nasdaq-
+und TradingView-Bezeichnungen ist eine Naeherung, kein exaktes GICS
+(z. B. Alphabet/Meta: GICS Kommunikation, bei Yahoo/TradingView Technologie).
+
+Fremdtext (Namen, Branchen) geht wie ueberall nur ueber scorer.fremdtext.
+
+Test:  python3 src/universum.py [--backfill 200]
+"""
+
+import csv
+import json
+import os
+import re
+import sys
+import time
+from datetime import datetime, timezone
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+if HIER not in sys.path:
+    sys.path.insert(0, HIER)
+import pfade
+
+UNIVERSUM_JSON = os.path.join(pfade.DATA, "universum.json")
+PROFIL_CACHE = os.path.join(pfade.LOKAL, "universum_profil.json")
+BACKFILL_STANDARD = 200          # Nasdaq-Abrufe je Lauf (US-Werte ohne Sektor)
+NEGATIV_TTL_TAGE = 3             # "kein Profil" nach 3 Tagen erneut versuchen
+                                 # (kurz: ein Netzfehler darf nicht lange sperren)
+
+SYMBOL_OK = re.compile(r"^[A-Z0-9][A-Z0-9.\-^=]{0,14}$")
+
+# Elf SPDR-Sektor-ETFs: Schluessel -> Anzeigename
+SEKTOREN = {
+    "XLK": "Technologie", "XLC": "Kommunikation", "XLF": "Finanzen",
+    "XLV": "Gesundheit", "XLE": "Energie", "XLI": "Industrie",
+    "XLY": "Zyklischer Konsum", "XLP": "Basiskonsum", "XLB": "Rohstoffe",
+    "XLRE": "Immobilien", "XLU": "Versorger",
+}
+
+# Bezeichnung (klein geschrieben) -> SPDR-Schluessel. Drei Taxonomien:
+# Yahoo, Nasdaq und TradingView (Markets 360); "Miscellaneous" bleibt ohne.
+_ZUORDNUNG = {
+    # Yahoo / Morningstar
+    "technology": "XLK", "communication services": "XLC",
+    "healthcare": "XLV", "financial services": "XLF",
+    "consumer cyclical": "XLY", "consumer defensive": "XLP",
+    "industrials": "XLI", "energy": "XLE", "utilities": "XLU",
+    "real estate": "XLRE", "basic materials": "XLB",
+    # Nasdaq
+    "health care": "XLV", "consumer discretionary": "XLY",
+    "finance": "XLF", "consumer staples": "XLP",
+    "telecommunications": "XLC",
+    # TradingView
+    "electronic technology": "XLK", "technology services": "XLK",
+    "health technology": "XLV", "health services": "XLV",
+    "energy minerals": "XLE", "non-energy minerals": "XLB",
+    "process industries": "XLB", "producer manufacturing": "XLI",
+    "industrial services": "XLI", "transportation": "XLI",
+    "commercial services": "XLI", "distribution services": "XLI",
+    "retail trade": "XLY", "consumer durables": "XLY",
+    "consumer services": "XLY", "consumer non-durables": "XLP",
+    "communications": "XLC",
+}
+
+
+def sektor_schluessel(bezeichnung):
+    """SPDR-Schluessel zu einer Sektorbezeichnung beliebiger Quelle (oder None)."""
+    return _ZUORDNUNG.get((bezeichnung or "").strip().lower())
+
+
+# Yahoo-Endung -> TradingView-Boerse. Geprueft am 2026-12-01 ueber die
+# Symbolsuche von TradingView (symbol-search.tradingview.com) mit je einem
+# Beispiel: .L LSE, .DE XETR, .PA/.AS/.BR/.IR EURONEXT, .SW SIX, .ST OMXSTO,
+# .MI MIL, .MC BME, .CO OMXCOP, .OL OSL, .WA GPW, .HE OMXHEX, .VI VIE.
+# .LS (Lissabon) liess sich so nicht belegen: EURONEXT ist die uebliche
+# Zuordnung, aber ungeprueft.
+_TV_BOERSE = {
+    "L": "LSE", "DE": "XETR", "PA": "EURONEXT", "AS": "EURONEXT",
+    "BR": "EURONEXT", "IR": "EURONEXT", "LS": "EURONEXT", "SW": "SIX",
+    "ST": "OMXSTO", "MI": "MIL", "MC": "BME", "CO": "OMXCOP",
+    "OL": "OSL", "WA": "GPW", "HE": "OMXHEX", "VI": "VIE",
+}
+
+
+def tv_symbol(symbol, markt):
+    """TradingView-Symbol zum Yahoo-Symbol. US: Ticker ohne Boerse (TradingView
+    waehlt die Hauptnotierung), Bindestrich -> Punkt (BRK-B -> BRK.B).
+    Europa: BOERSE:TICKER; unbekannte Endung -> None (kein Link)."""
+    if markt != "eu":
+        return symbol.replace("-", ".")
+    if "." not in symbol:
+        return None
+    kern, endung = symbol.rsplit(".", 1)
+    boerse = _TV_BOERSE.get(endung)
+    if not boerse:
+        return None
+    return f"{boerse}:{kern.replace('-', '_')}"
+
+
+def _zahl(x, stellen=1):
+    try:
+        return round(float(x), stellen)
+    except (TypeError, ValueError):
+        return None
+
+
+def _de_float(s):
+    s = (s or "").strip()
+    if not s or s == "—":
+        return None
+    try:
+        return float(s.replace(".", "").replace(",", "."))
+    except ValueError:
+        return None
+
+
+def _json(pfad):
+    try:
+        with open(pfad, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+# ---------------------------------------------------------------------------
+# Quellen einlesen
+# ---------------------------------------------------------------------------
+def lade_trendscreener():
+    """[(markt 'us'|'eu', Zeile)] aus der Trend-Screener-signals.json."""
+    pfad = pfade.LOKAL_TRENDSCREENER if os.path.exists(pfade.LOKAL_TRENDSCREENER) \
+        else pfade.EXTERN_TRENDSCREENER
+    hub = _json(pfad) if os.path.exists(pfad) else None
+    if not hub:
+        return []
+    zeilen = []
+    for name, payload in (hub.get("markets") or {}).items():
+        markt = "eu" if name.lower().startswith("eu") else "us"
+        for r in payload.get("rows", []):
+            zeilen.append((markt, r))
+    return zeilen
+
+
+def lade_markets360():
+    """{SYMBOL: {name, sektor}} aus der Markets-360-CSV."""
+    pfad = pfade.LOKAL_MARKETS360 if os.path.exists(pfade.LOKAL_MARKETS360) \
+        else pfade.EXTERN_MARKETS360
+    out = {}
+    if not os.path.exists(pfad):
+        return out
+    with open(pfad, encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f, delimiter=";"):
+            sym = (row.get("Symbol") or "").strip().upper()
+            if sym:
+                out[sym] = {"name": (row.get("Name") or "").strip(),
+                            "sektor": (row.get("Sektor") or "").strip()}
+    return out
+
+
+def lade_signalhub():
+    """{SYMBOL: {name, sektor, branche}} aus der Signal-Hub-signals.json."""
+    d = _json(pfade.SIGNALS_JSON) or {}
+    out = {}
+    for t in d.get("treffer", []):
+        sym = (t.get("ticker") or "").strip().upper()
+        if sym:
+            out[sym] = {"name": t.get("name"), "sektor": t.get("sektor"),
+                        "branche": t.get("branche")}
+    return out
+
+
+def lade_profile():
+    """Profil-Caches: scorer-profil_cache.json und universum_profil.json."""
+    p = {}
+    for pfad in (pfade.PROFIL_CACHE, PROFIL_CACHE):
+        d = _json(pfad) if os.path.exists(pfad) else None
+        if isinstance(d, dict):
+            for sym, v in d.items():
+                if isinstance(v, dict) and v.get("sektor"):
+                    p[sym.upper()] = v
+    return p
+
+
+def _standard_profil_fn():
+    """Profilabruf: Yahoo quoteSummary (US und Europa), Nasdaq als Zweitquelle
+    fuer US-Werte (liefert von manchen Netzen 403)."""
+    import scorer
+    op, crumb = scorer.yahoo_crumb()
+
+    def fn(sym):
+        r = scorer.yahoo_profil_earnings(sym, op, crumb) if op else None
+        if r and r.get("sektor"):
+            return r
+        if "." not in sym:
+            return scorer.nasdaq_profil(sym)
+        return None
+    return fn
+
+
+def backfill_sektoren(symbole, limit, profil_fn=None, pause=0.3):
+    """Holt fehlende Sektoren in Portionen (Yahoo, dann Nasdaq) und haengt sie
+    an universum_profil.json. Gibt die Zahl der Abrufe zurueck."""
+    if limit <= 0 or not symbole:
+        return 0
+    if profil_fn is None:
+        profil_fn = _standard_profil_fn()
+    cache = _json(PROFIL_CACHE) if os.path.exists(PROFIL_CACHE) else {}
+    if not isinstance(cache, dict):
+        cache = {}
+    heute = datetime.now().strftime("%Y-%m-%d")
+    jetzt = datetime.now()
+    offen = []
+    for sym in symbole:
+        e = cache.get(sym)
+        if e and e.get("sektor"):
+            continue
+        if e and e.get("stand"):
+            try:
+                alt = (jetzt - datetime.strptime(e["stand"], "%Y-%m-%d")).days
+            except ValueError:
+                alt = 999
+            if alt < NEGATIV_TTL_TAGE:
+                continue
+        offen.append(sym)
+    n = 0
+    for sym in offen[:limit]:
+        r = profil_fn(sym)
+        cache[sym] = {"sektor": (r or {}).get("sektor"),
+                      "branche": (r or {}).get("branche"), "stand": heute}
+        n += 1
+        time.sleep(pause)
+    if n:
+        pfade.schreibe_json_atomar(PROFIL_CACHE, cache, ensure_ascii=False)
+    return n
+
+
+# ---------------------------------------------------------------------------
+# Zusammenfuehren
+# ---------------------------------------------------------------------------
+def baue(ts_zeilen, m360, signalhub, profile, fremdtext):
+    """Liste kompakter Zeilen; reine Funktion (testbar ohne Dateien)."""
+    zeilen = []
+    gesehen = set()
+    for markt, r in ts_zeilen:
+        sym = (r.get("symbol") or "").strip().upper()
+        if not SYMBOL_OK.match(sym) or sym in gesehen:
+            continue
+        gesehen.add(sym)
+        sh, m, pr = signalhub.get(sym, {}), m360.get(sym, {}), profile.get(sym, {})
+        # Vorrang: Yahoo (Signal-Hub, Trend-Screener) vor Nasdaq vor TradingView
+        kandidaten = [(r.get("sector"), "yahoo"), (sh.get("sektor"), "yahoo"),
+                      (pr.get("sektor"), "profil"), (m.get("sektor"), "tradingview")]
+        schluessel = quelle = bezeichnung = None
+        for bez, q in kandidaten:
+            k = sektor_schluessel(bez)
+            if k:
+                schluessel, quelle, bezeichnung = k, q, bez
+                break
+        branche = sh.get("branche") or pr.get("branche")
+        preis, sma50 = _zahl(r.get("price"), 2), _zahl(r.get("sma50"), 2)
+        v50 = _zahl((preis / sma50 - 1) * 100) if preis and sma50 else None
+        tv = tv_symbol(sym, markt)
+        zeilen.append({
+            "s": sym, "m": markt,
+            "n": fremdtext(sh.get("name") or m.get("name") or None, 60),
+            "k": schluessel, "q": quelle,
+            "b": fremdtext(branche, 60) if branche else None,
+            "rs": _zahl(r.get("rs"), 0), "tt": _zahl(r.get("passed"), 0),
+            "l": 1 if r.get("leader") else 0,
+            "mv": 1 if r.get("minervini") else 0,
+            "c3": 1 if r.get("code33") else 0,
+            "vcp": 1 if r.get("vcp") else 0,
+            "ms": _zahl(r.get("mscore"), 0),
+            "p": preis, "h": _zahl(r.get("below_high")),
+            "t": _zahl(r.get("above_low")), "v50": v50, "tv": tv,
+        })
+    return zeilen
+
+
+def abdeckung(zeilen):
+    a = {}
+    for markt in ("us", "eu"):
+        z = [x for x in zeilen if x["m"] == markt]
+        a[markt] = {"gesamt": len(z), "mit_sektor": sum(1 for x in z if x["k"])}
+    return a
+
+
+def main(backfill=BACKFILL_STANDARD):
+    from scorer import fremdtext
+    ts = lade_trendscreener()
+    if not ts:
+        print("Trend-Screener-Quelle fehlt - Stammdaten-Verzeichnis uebersprungen.")
+        return False
+    m360, signalhub = lade_markets360(), lade_signalhub()
+    profile = lade_profile()
+    zeilen = baue(ts, m360, signalhub, profile, fremdtext)
+    fehlt = [x["s"] for x in zeilen if not x["k"]]
+    if backfill and fehlt:
+        n = backfill_sektoren(fehlt, backfill)
+        if n:
+            print(f"Profilabruf: {n} Werte nachgefragt.")
+            profile = lade_profile()
+            zeilen = baue(ts, m360, signalhub, profile, fremdtext)
+    out = {
+        "stand": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "sektoren": SEKTOREN,
+        "abdeckung": abdeckung(zeilen),
+        "zeilen": zeilen,
+    }
+    pfade.schreibe_json_atomar(UNIVERSUM_JSON, out, ensure_ascii=False,
+                               separators=(",", ":"))
+    a = out["abdeckung"]
+    print(f"Universum: {len(zeilen)} Werte "
+          f"(US {a['us']['mit_sektor']}/{a['us']['gesamt']} mit Sektor, "
+          f"EU {a['eu']['mit_sektor']}/{a['eu']['gesamt']}) -> {UNIVERSUM_JSON}")
+    return True
+
+
+if __name__ == "__main__":
+    n = BACKFILL_STANDARD
+    if "--backfill" in sys.argv:
+        n = int(sys.argv[sys.argv.index("--backfill") + 1])
+    main(n)

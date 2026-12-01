@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Stammdaten-Verzeichnis (Signal-Hub/src/universum.py, seit 2026-12-01).
+
+Prueft ohne Netz und ohne echte Daten: Sektor-Zuordnung der drei Taxonomien,
+TradingView-Symbole, Quellen-Vorrang, Fremdtext-Filter, Symbolpruefung und
+den Nachhol-Cache (Fehlversuche sperren nur kurz).
+
+  python3 -m pytest Signal-Hub/tests/test_universum.py
+"""
+import os
+import sys
+import tempfile
+from datetime import datetime, timedelta
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HIER, "..", "src"))
+import universum  # noqa: E402
+import scorer  # noqa: E402
+
+
+def test_sektor_zuordnung_aller_taxonomien():
+    assert universum.sektor_schluessel("Healthcare") == "XLV"        # Yahoo
+    assert universum.sektor_schluessel("Health Care") == "XLV"       # Nasdaq
+    assert universum.sektor_schluessel("Health Technology") == "XLV"  # TradingView
+    assert universum.sektor_schluessel("consumer cyclical") == "XLY"  # Gross/Klein egal
+    assert universum.sektor_schluessel("Real Estate") == "XLRE"
+    assert universum.sektor_schluessel("Miscellaneous") is None
+    assert universum.sektor_schluessel(None) is None
+    # alle Ziele sind einer der elf ETFs
+    assert set(universum._ZUORDNUNG.values()) <= set(universum.SEKTOREN)
+
+
+def test_tradingview_symbole():
+    assert universum.tv_symbol("AAPL", "us") == "AAPL"
+    assert universum.tv_symbol("BRK-B", "us") == "BRK.B"
+    assert universum.tv_symbol("BAYN.DE", "eu") == "XETR:BAYN"
+    assert universum.tv_symbol("ENI.MI", "eu") == "MIL:ENI"
+    assert universum.tv_symbol("GETI-B.ST", "eu") == "OMXSTO:GETI_B"
+    assert universum.tv_symbol("XYZ.ZZ", "eu") is None     # unbekannte Endung: kein Link
+    assert universum.tv_symbol("NOEXT", "eu") is None
+
+
+def _zeile(sym, markt="us", **kw):
+    r = {"symbol": sym, "rs": 90, "price": 110.0, "passed": 8, "leader": True,
+         "sma50": 100.0, "below_high": 3.2, "above_low": 80.0, "sector": None}
+    r.update(kw)
+    return (markt, r)
+
+
+def test_baue_vorrang_und_felder():
+    ts = [_zeile("AAA", sector="Healthcare"), _zeile("BBB"), _zeile("CCC")]
+    m360 = {"BBB": {"name": "Beta Corp", "sektor": "Retail Trade"},
+            "CCC": {"name": "Gamma", "sektor": "Finance"}}
+    sh = {"BBB": {"name": "Beta Inc.", "sektor": "Technology", "branche": "Software"}}
+    profile = {"CCC": {"sektor": "Real Estate", "branche": "REIT"}}
+    z = {x["s"]: x for x in universum.baue(ts, m360, sh, profile, scorer.fremdtext)}
+    assert z["AAA"]["k"] == "XLV" and z["AAA"]["q"] == "yahoo"
+    assert z["BBB"]["k"] == "XLK" and z["BBB"]["q"] == "yahoo"      # Yahoo vor TradingView
+    assert z["BBB"]["n"] == "Beta Inc." and z["BBB"]["b"] == "Software"
+    assert z["CCC"]["k"] == "XLRE" and z["CCC"]["q"] == "profil"    # Profil vor TradingView
+    assert z["AAA"]["v50"] == 10.0                                   # 110 / 100
+    assert z["AAA"]["tt"] == 8 and z["AAA"]["l"] == 1
+
+
+def test_baue_filtert_fremdtext_und_ungueltige_symbole():
+    ts = [_zeile("EVIL<img>"), _zeile("OK1"), _zeile("OK1"), _zeile("")]
+    sh = {"OK1": {"name": 'Boese <script>alert("x")</script> AG',
+                  "sektor": "Energy", "branche": "Oil <b>&</b> Gas"}}
+    z = universum.baue(ts, {}, sh, {}, scorer.fremdtext)
+    assert [x["s"] for x in z] == ["OK1"]                            # kein Duplikat, kein Muell
+    for feld in ("n", "b"):
+        assert "<" not in z[0][feld] and ">" not in z[0][feld] and '"' not in z[0][feld]
+
+
+def test_abdeckung_zaehlt_je_markt():
+    z = [{"m": "us", "k": "XLK"}, {"m": "us", "k": None}, {"m": "eu", "k": "XLE"}]
+    a = universum.abdeckung(z)
+    assert a["us"] == {"gesamt": 2, "mit_sektor": 1}
+    assert a["eu"] == {"gesamt": 1, "mit_sektor": 1}
+
+
+def test_backfill_cache_und_kurze_sperre():
+    with tempfile.TemporaryDirectory() as tmp:
+        alt = universum.PROFIL_CACHE
+        universum.PROFIL_CACHE = os.path.join(tmp, "universum_profil.json")
+        try:
+            aufrufe = []
+
+            def fn(sym):
+                aufrufe.append(sym)
+                return {"sektor": "Energy", "branche": "Oil"} if sym == "GUT" else None
+
+            assert universum.backfill_sektoren(["GUT", "LEER", "X3"], 2, fn, pause=0) == 2
+            assert aufrufe == ["GUT", "LEER"]                        # Limit greift
+            # zweiter Lauf: GUT und LEER (frischer Fehlversuch) ruhen, X3 kommt dran
+            assert universum.backfill_sektoren(["GUT", "LEER", "X3"], 5, fn, pause=0) == 1
+            assert aufrufe[-1] == "X3"
+            # Fehlversuch aelter als die Sperrfrist wird erneut versucht
+            cache = universum._json(universum.PROFIL_CACHE)
+            alt_tag = (datetime.now() - timedelta(days=universum.NEGATIV_TTL_TAGE + 1)).strftime("%Y-%m-%d")
+            cache["LEER"]["stand"] = alt_tag
+            universum.pfade.schreibe_json_atomar(universum.PROFIL_CACHE, cache)
+            assert universum.backfill_sektoren(["GUT", "LEER", "X3"], 5, fn, pause=0) == 1
+            assert aufrufe[-1] == "LEER"
+            assert universum.backfill_sektoren(["GUT"], 0, fn, pause=0) == 0   # limit 0 = aus
+        finally:
+            universum.PROFIL_CACHE = alt
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+            print("ok", name)
