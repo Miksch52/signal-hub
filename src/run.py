@@ -81,12 +81,6 @@ def pipeline(c, push=False):
     # der Push ist der eigentliche Meldeweg (wie beim Deploy-Token-Waechter).
     lauf("quellen_watchdog.py")
     scorer_ok = lauf("scorer.py")
-    # Stammdaten-Verzeichnis (seit 2026-12-01): fuehrt Trend-Screener (~2.100
-    # Werte), Markets 360 und signals.json zu data/universum.json zusammen
-    # (Sektor-Werteliste im Minervini Dashboard). Holt hoechstens 200 fehlende
-    # Sektoren je Lauf nach; scheitert nie hart.
-    if scorer_ok:
-        lauf("universum.py")
     # Taeglicher OHLC-Snapshot (seit 2026-08-20, Top-Setups-Roadmap Punkt 4):
     # einzige tatsaechlich dauerhafte Kurshistorie im System, siehe
     # ohlc_history.py-Docstring. Nur bei frischem Scorer-Lauf sinnvoll (sonst
@@ -142,6 +136,14 @@ def pipeline(c, push=False):
         # forward_*-Felder in der bestehenden Datei.
         lauf("pivot_backtest.py", "--evaluate")
     if scorer_ok:
+        # CRV wie im Setup-Check (seit 2026-12-02) -> data/crv.json; NACH der
+        # Pivot-Engine, deren Pivot/Stop Vorrang haben.
+        lauf("crv_setup.py")
+        # Stammdaten-Verzeichnis (seit 2026-12-01): fuehrt Trend-Screener
+        # (~2.100 Werte), Markets 360 und signals.json zu data/universum.json
+        # zusammen (Sektor-Werteliste im Minervini Dashboard). Uebernimmt das
+        # CRV aus crv.json. Holt hoechstens 200 fehlende Sektoren je Lauf nach.
+        lauf("universum.py")
         # Trefferquoten des Momentum-Scores (Tier A/B, Forward-Test gegen das
         # Score-Logbuch). Teilt den Tages-Yahoo-Cache mit dem Scorer -> billig.
         lauf("score_backtest.py")

@@ -257,7 +257,22 @@ def backfill_sektoren(symbole, limit, profil_fn=None, pause=0.3):
 # ---------------------------------------------------------------------------
 # Zusammenfuehren
 # ---------------------------------------------------------------------------
-def baue(ts_zeilen, m360, signalhub, profile, fremdtext):
+def crv_fuer(sym, zeile, crv_werte):
+    """CRV-Felder einer Zeile. Vorrang hat crv.json (Pivot-Engine bzw.
+    Signal-Hub-Kursreihe, auch 'kein Setup'); sonst Pivot/Stop aus dem
+    Trend-Screener."""
+    import crv_setup
+    w = (crv_werte or {}).get(sym)
+    if w is None:
+        r = crv_setup.rechne(_zahl(zeile.get("setup_pivot"), 4),
+                             _zahl(zeile.get("setup_stop"), 4))
+        w = dict(r, q="screener") if r else None
+    if not w or w.get("q") == "kein":
+        return {"cr": None, "sp": None, "cq": None}
+    return {"cr": w.get("crv"), "sp": w.get("sp"), "cq": w.get("q")}
+
+
+def baue(ts_zeilen, m360, signalhub, profile, fremdtext, crv_werte=None):
     """Liste kompakter Zeilen; reine Funktion (testbar ohne Dateien)."""
     zeilen = []
     gesehen = set()
@@ -293,6 +308,7 @@ def baue(ts_zeilen, m360, signalhub, profile, fremdtext):
             "ms": _zahl(r.get("mscore"), 0),
             "p": preis, "h": _zahl(r.get("below_high")),
             "t": _zahl(r.get("above_low")), "v50": v50, "tv": tv,
+            **crv_fuer(sym, r, crv_werte),
         })
     return zeilen
 
@@ -313,14 +329,16 @@ def main(backfill=BACKFILL_STANDARD):
         return False
     m360, signalhub = lade_markets360(), lade_signalhub()
     profile = lade_profile()
-    zeilen = baue(ts, m360, signalhub, profile, fremdtext)
+    import crv_setup
+    crv_werte = crv_setup.lade_werte()
+    zeilen = baue(ts, m360, signalhub, profile, fremdtext, crv_werte)
     fehlt = [x["s"] for x in zeilen if not x["k"]]
     if backfill and fehlt:
         n = backfill_sektoren(fehlt, backfill)
         if n:
             print(f"Profilabruf: {n} Werte nachgefragt.")
             profile = lade_profile()
-            zeilen = baue(ts, m360, signalhub, profile, fremdtext)
+            zeilen = baue(ts, m360, signalhub, profile, fremdtext, crv_werte)
     out = {
         "stand": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "sektoren": SEKTOREN,

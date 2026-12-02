@@ -679,7 +679,27 @@ async function ladeConfig(){
   }catch(e){}
   CONFIG = window.APP_CONFIG || null;   // file://-Fallback
 }
+// CRV wie im Setup-Check der Setup-Analyse (Ziel = Einstieg +20 %), Werte aus
+// crv.json (Signal-Hub/src/crv_setup.py). Reine Anzeige, fehlt die Datei: nichts.
+let CRVMAP={};
+async function ladeCrv(){
+  try{
+    const r=await fetch('data/crv.json',{cache:'no-store'});
+    if(r.ok) CRVMAP=(await r.json()).werte||{};
+  }catch(e){}
+}
+function crvBadge(t){
+  const w=CRVMAP[t.ticker];
+  if(!w) return '';
+  const stil='font-size:10px;padding:2px 7px;border-radius:6px;font-weight:700;border:1px solid currentColor;white-space:nowrap';
+  if(w.q==='kein') return `<span style="${stil};color:var(--muted)" title="Kein Aufwärtstrend bzw. kein Stop: kein Einstieg ableitbar, deshalb kein CRV (wie im Setup-Check).">CRV – kein Setup</span>`;
+  const z=(v,n)=>v.toFixed(n).replace('.',',');
+  const farbe=w.crv>=3?'var(--ok)':w.crv>=2?'var(--warn)':'var(--bad)';
+  const woher=w.q==='engine'?'Einstieg/Stop aus der Pivot-Engine':'Einstieg = 20-Tage-Hoch, Stop = Tief seither';
+  return `<span style="${stil};color:${farbe}" title="Chance-Risiko mit Ziel = Einstieg +20 %. Einstieg ${z(w.e,2)} · Stop ${z(w.s,2)} · ${woher}. Nicht das CRV der Pivot-Engine (Measured Move).">CRV 1 : ${z(w.crv,1)} · Stop ${z(w.sp,1)} %</span>`;
+}
 async function ladePivot(){
+  await ladeCrv();
   // 1) Server (frisch), 2) Fallback pivot.js (file://). Pivot-Linse ist optional:
   // fehlt sie, bleiben Badges/Filter einfach leer.
   try{
@@ -1519,7 +1539,7 @@ function karte(t,rang){
     </details>
     <div class="srcrow">${hebelBadge(t)}<span>📚 ${t.quellen.ausgaben} Ausgaben</span>${typen}
       ${konsensBadge}${code33Badge(t)}${maBadge}
-      ${pivotBadge(t)}${paBadge(t)}${sparkline(t.ticker)}
+      ${crvBadge(t)}${pivotBadge(t)}${paBadge(t)}${sparkline(t.ticker)}
       ${t.neu?'<span class="badge-neu">⭐ NEU</span>':''}
       ${(t.faktoren.smart_money&&t.faktoren.smart_money.ampel==='gruen')?`<span class="badge-sm" title="${t.faktoren.smart_money.detail}">💰 Akkumulation</span>`:''}
       ${t.im_depot?'<span class="badge-depot">📌 im Depot</span>':''}
