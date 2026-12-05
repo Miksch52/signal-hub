@@ -183,8 +183,9 @@ def gesperrte_video_ids(daten):
 
 # ---- Gist-Zugriff ueber die GitHub-CLI (Token bleibt im Schluesselbund) ----
 def _gh():
-    # Unter launchd (Cloud-Spiegel auf dem Mac mini) fehlt Homebrew im PATH
-    for p in (shutil.which("gh"), "/opt/homebrew/bin/gh", "/usr/local/bin/gh"):
+    # Unter launchd (Cloud-Spiegel auf dem Mac mini) ist der PATH minimal
+    for p in (shutil.which("gh"), os.path.expanduser("~/bin/gh"),
+              "/opt/homebrew/bin/gh", "/usr/local/bin/gh"):
         if p and os.path.exists(p):
             return p
     raise RuntimeError("GitHub-CLI gh nicht gefunden")
