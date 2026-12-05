@@ -46,8 +46,8 @@
      Baustelle widersprechen ("zu viel Kopfzeile vor dem ersten Treffer" auf mobil). */
   header{position:sticky;top:0;z-index:20;background:linear-gradient(180deg,#13243a,#0f1c2e);
          border-bottom:1px solid var(--line);padding:14px 20px;
-         padding-left:calc(env(safe-area-inset-left,0px) + 100px)}
-  .htop{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+         padding-left:calc(env(safe-area-inset-left,0px) + 20px)}
+  .htop{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-left:80px}
   h1{font-size:20px;margin:0;font-weight:700}
   .meta{color:var(--muted);font-size:13px}
   .spacer{flex:1}
@@ -264,10 +264,11 @@
 
   /* Kopfbereich eingeklappt (2026-10-29, auf Handy und Desktop): standardmäßig
      bleibt nur eine schmale Zeile mit Titel, Markt-Chip und ☰. ☰ klappt Meta,
-     Aktionen, Hell/Dunkel und Filter manuell auf. Aufgeklappt scrollt der Kopf
+     Aktionen, Hell/Dunkel, Legende und Trefferquoten manuell auf. Aufgeklappt scrollt der Kopf
      mit weg; zugeklappt bleibt die schmale Zeile am Desktop oben haften. */
   #kopffab{display:none}
   header{padding-top:8px;padding-bottom:8px;}
+  main>#filterbox{margin-top:0}
   header.kopf-zu > :not(.htop){display:none}
   header.kopf-zu .htop > :not(h1):not(#marktchip):not(#kopftoggle){display:none !important}
   header.kopf-zu h1{font-size:16px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -297,7 +298,7 @@
     <span id="zyklchip" class="markt-chip info" style="display:none"></span>
     <span class="meta" id="meta">lädt …</span>
     <span class="meta" id="breadth" title="Anzahl Ticker mit aktivem Pivot-Setup (BREAKOUT/ARMED/CHEAT) laut Signal-Hub/data/pivot_history.json – Fruehindikator fuer Marktbreite, unabhaengig von einem offiziellen Follow-Through-Day"></span>
-    <button class="icon-btn" id="kopftoggle" type="button" aria-expanded="false" aria-label="Kopfbereich auf-/zuklappen" title="Meta, Aktionen und Filter ein-/ausblenden">☰</button>
+    <button class="icon-btn" id="kopftoggle" type="button" aria-expanded="false" aria-label="Kopfbereich auf-/zuklappen" title="Meta, Aktionen, Legende und Trefferquoten ein-/ausblenden">☰</button>
     <button class="icon-btn" id="theme-toggle" title="Hell/Dunkel umschalten" aria-label="Hell/Dunkel umschalten" type="button">🌙</button>
   </div>
   <!-- Aktionen-Menü (seit 2026-08-23, Systemprüfung): die sieben Buttons standen
@@ -305,7 +306,9 @@
        Bildschirmhöhe, bevor die erste Signal-Karte kam — auf einem Werkzeug, das
        morgens ~30 Sekunden lang genutzt wird, die falsche Reihenfolge. Gleiches
        <details>/<summary>-Muster wie "Filter & Sortierung" direkt darunter
-       (kollabiert per Default, kein neues Widget). -->
+       (kollabiert per Default, kein neues Widget). Seit 2026-12-05 liegen hier
+       auch Legende und Trefferquoten; Filter & Sortierung und Magazin-Upload
+       stehen dauerhaft sichtbar (zugeklappt) oben in <main>. -->
   <details class="filterbox actionsbox">
    <summary class="filtersum">⚙️ Aktionen</summary>
    <div class="controls">
@@ -319,16 +322,39 @@
     <button class="btn ghost" onclick="toggleDrawer()">⚙︎ Einstellungen</button>
    </div>
   </details>
-  <details id="magazinbox" class="filterbox" ontoggle="if(this.open)magazinListe()">
-   <summary class="filtersum">📥 Magazin hochladen <span id="magazincount" class="filtercount"></span></summary>
-   <div style="padding:12px;font-size:13px;color:var(--muted)">
-    <p style="margin:0 0 10px">Neue Traderfox-PDFs von diesem Gerät in die Cloud legen, ohne Mac. Der nächste Cloud-Lauf liest sie automatisch ein.</p>
-    <input type="file" id="magazindatei" accept="application/pdf,.pdf" multiple style="display:none" onchange="magazinHochladen(this)">
-    <button class="btn" id="magazinbtn" onclick="document.getElementById('magazindatei').click()">PDF auswählen</button>
-    <div id="magazinstatus" style="margin-top:10px"></div>
-    <div id="magazinliste" style="margin-top:10px"></div>
+  <details id="legendbox" class="filterbox legendbox">
+   <summary class="filtersum">ⓘ Legende</summary>
+   <div class="legend">
+    <span><b>Faktoren:</b></span>
+    <span>① Stage-2-Trend</span><span>② Relative Stärke</span><span>③ Nähe 52W-Hoch</span>
+    <span>④ Basis/VCP</span><span>⑤ Volumen</span><span>⑦ Smart Money (U/D-Vol)</span><span>⑥ Quellen-Konsens</span>
+    <span>⑨ Branchenstärke</span><span>⑩ 50/80-Regel</span><span>⑪ Fundamental (EPS/Umsatz)</span>
+    <span class="spacer"></span>
+    <span><span class="dot d-gruen"></span>stark <span class="dot d-gelb"></span>mittel <span class="dot d-rot"></span>schwach</span>
+   </div>
+   <div class="legend" style="margin-top:6px">
+    <span><span class="hebelb hebelb-gruen">🟢 Hebel bereit</span> alle Kriterien erfüllt (Markt-Ampel, Trend-Template, Basis/VCP, Pivot-Trigger, kein Extended/Earnings/50-80/Klimax-Risiko)</span>
+    <span><span class="hebelb hebelb-gelb">🟡 Hebel im Fokus</span> Markt/Trend intakt, aber noch nicht alle Kriterien erfüllt (Details im Badge-Tooltip)</span>
+    <span>kein Badge = Markt-Ampel oder Trend-Template nicht grün, für Hebel ungeeignet</span>
+   </div>
+   <div class="chleg">
+    <span>Chart:</span>
+    <span><i style="background:var(--ok)"></i>Kerze auf</span>
+    <span><i style="background:var(--bad)"></i>Kerze ab</span>
+    <span><i style="background:var(--chart-blue)"></i>SMA50</span>
+    <span><i style="background:var(--warn)"></i>SMA150</span>
+    <span><i style="background:var(--bad)"></i>SMA200</span>
+    <span><i style="background:var(--chart-vol);height:6px"></i>Volumen</span>
    </div>
   </details>
+  <details id="hitbox" class="filterbox" style="display:none">
+   <summary class="filtersum">🎯 Trefferquoten Score (Forward-Test) <span id="hitstand" class="filtercount"></span></summary>
+   <div id="hitlist" style="padding:12px;overflow-x:auto;font-size:13px;color:var(--muted)"></div>
+  </details>
+</header>
+<button id="kopffab" type="button" aria-label="Nach oben zu den Filtern" title="Nach oben: Filter &amp; Sortierung">↑</button>
+
+<main>
   <details id="filterbox" class="filterbox">
    <summary class="filtersum">🔧 Filter &amp; Sortierung <span id="filtercount" class="filtercount"></span></summary>
    <div class="controls">
@@ -396,44 +422,21 @@
     </details>
    </div>
   </details>
-</header>
-<button id="kopffab" type="button" aria-label="Nach oben zu Filtern und Aktionen" title="Nach oben: Filter &amp; Aktionen">☰</button>
-
-<main>
-  <details id="legendbox" class="filterbox legendbox">
-   <summary class="filtersum">ⓘ Legende</summary>
-   <div class="legend">
-    <span><b>Faktoren:</b></span>
-    <span>① Stage-2-Trend</span><span>② Relative Stärke</span><span>③ Nähe 52W-Hoch</span>
-    <span>④ Basis/VCP</span><span>⑤ Volumen</span><span>⑦ Smart Money (U/D-Vol)</span><span>⑥ Quellen-Konsens</span>
-    <span>⑨ Branchenstärke</span><span>⑩ 50/80-Regel</span><span>⑪ Fundamental (EPS/Umsatz)</span>
-    <span class="spacer"></span>
-    <span><span class="dot d-gruen"></span>stark <span class="dot d-gelb"></span>mittel <span class="dot d-rot"></span>schwach</span>
-   </div>
-   <div class="legend" style="margin-top:6px">
-    <span><span class="hebelb hebelb-gruen">🟢 Hebel bereit</span> alle Kriterien erfüllt (Markt-Ampel, Trend-Template, Basis/VCP, Pivot-Trigger, kein Extended/Earnings/50-80/Klimax-Risiko)</span>
-    <span><span class="hebelb hebelb-gelb">🟡 Hebel im Fokus</span> Markt/Trend intakt, aber noch nicht alle Kriterien erfüllt (Details im Badge-Tooltip)</span>
-    <span>kein Badge = Markt-Ampel oder Trend-Template nicht grün, für Hebel ungeeignet</span>
-   </div>
-   <div class="chleg">
-    <span>Chart:</span>
-    <span><i style="background:var(--ok)"></i>Kerze auf</span>
-    <span><i style="background:var(--bad)"></i>Kerze ab</span>
-    <span><i style="background:var(--chart-blue)"></i>SMA50</span>
-    <span><i style="background:var(--warn)"></i>SMA150</span>
-    <span><i style="background:var(--bad)"></i>SMA200</span>
-    <span><i style="background:var(--chart-vol);height:6px"></i>Volumen</span>
+  <details id="magazinbox" class="filterbox" ontoggle="if(this.open)magazinListe()">
+   <summary class="filtersum">📥 Magazin hochladen <span id="magazincount" class="filtercount"></span></summary>
+   <div style="padding:12px;font-size:13px;color:var(--muted)">
+    <p style="margin:0 0 10px">Neue Traderfox-PDFs von diesem Gerät in die Cloud legen, ohne Mac. Der nächste Cloud-Lauf liest sie automatisch ein.</p>
+    <input type="file" id="magazindatei" accept="application/pdf,.pdf" multiple style="display:none" onchange="magazinHochladen(this)">
+    <button class="btn" id="magazinbtn" onclick="document.getElementById('magazindatei').click()">PDF auswählen</button>
+    <div id="magazinstatus" style="margin-top:10px"></div>
+    <div id="magazinliste" style="margin-top:10px"></div>
    </div>
   </details>
   <details id="dropbox" class="filterbox">
    <summary class="filtersum">📉 Kürzlich rausgefallen <span id="dropcount" class="filtercount"></span></summary>
    <div id="droplist" style="padding:12px;font-size:13px;color:var(--muted)"></div>
   </details>
-  <details id="hitbox" class="filterbox" style="display:none">
-   <summary class="filtersum">🎯 Trefferquoten Score (Forward-Test) <span id="hitstand" class="filtercount"></span></summary>
-   <div id="hitlist" style="padding:12px;font-size:13px;color:var(--muted)"></div>
-  </details>
-  <div class="grid" id="grid"></div>
+  <div class="grid" id="grid" style="margin-top:12px"></div>
   <div class="empty" id="empty" style="display:none">Keine Treffer für die aktuellen Filter.</div>
   <button class="btn" id="mehrladen" style="display:none;margin:14px auto" onclick="mehrLaden()">Mehr laden</button>
 </main>
@@ -1854,15 +1857,15 @@ window.addEventListener('storage', (e) => {
   });
 })();
 
-// Handy-Kopf: standardmäßig eingeklappt (CSS .kopf-zu greift nur ≤700px),
-// ☰ klappt auf, der schwebende Knopf springt hoch und klappt auf.
+// Kopf: standardmäßig eingeklappt (CSS .kopf-zu), ☰ klappt auf. Der
+// schwebende Knopf am Handy springt hoch zu Filter & Sortierung.
 (function(){
   const kopf=document.querySelector('header'), tg=document.getElementById('kopftoggle'), fab=document.getElementById('kopffab');
   if(!kopf||!tg||!fab) return;
   kopf.classList.add('kopf-zu');
   const setze=(offen)=>{ kopf.classList.toggle('kopf-zu',!offen); tg.setAttribute('aria-expanded',offen); };
   tg.addEventListener('click',()=>setze(kopf.classList.contains('kopf-zu')));
-  fab.addEventListener('click',()=>{ setze(true); window.scrollTo({top:0,behavior:'smooth'}); });
+  fab.addEventListener('click',()=>{ window.scrollTo({top:0,behavior:'smooth'}); });
   window.addEventListener('scroll',()=>fab.classList.toggle('sichtbar',window.scrollY>400),{passive:true});
 })();
 </script>
