@@ -90,6 +90,54 @@ def test_branchengruppe_vereint_yahoo_und_nasdaq():
     assert g("Voellig neue Branche") is None and g(None) is None and g("") is None
 
 
+def test_markt_vergleich_zaehlt_fehlende_und_fuellt_stammdaten():
+    def r(sym, name, preis="$20.00", sektor="Health Care", branche="Biotechnology"):
+        return {"symbol": sym, "name": name, "lastsale": preis,
+                "sector": sektor, "industry": branche}
+    liste = [r("AAA", "Alpha Inc. Common Stock"),                 # im Universum
+             r("BRK/B", "Berk Class B Common Stock", sektor="Finance"),
+             r("NEU", "Neu Corp Common Stock", "$1,234.50"),      # fehlt, >= 10 $
+             r("MINI", "Mini Inc. Common Stock", "$2.10"),        # fehlt, < 10 $
+             r("ADR", "Adr plc American Depositary Shares"),
+             r("MLP", "Pipe LP Common Units representing limited partner interests",
+               sektor="Energy"),
+             r("WWW", "Neu Corp Warrant"), r("UUU", "Spac Corp Units"),
+             r("PPP", "Bank 6.5% Series A Preferred Stock"),
+             r("SPAC", "Hülle Corp Class A Ordinary Shares", branche="Blank Checks"),
+             r("ETF", "Fonds", sektor="")]
+    z = [{"s": "AAA", "m": "us"}, {"s": "BRK-B", "m": "us"}, {"s": "NEU.DE", "m": "eu"}]
+    m = universum.markt_vergleich(liste, z)
+    assert m["sektoren"]["XLV"] == {"fehlt": 2, "klein": 1}          # NEU, ADR | MINI
+    assert m["sektoren"]["XLE"] == {"fehlt": 1, "klein": 0}
+    assert "XLF" not in m["sektoren"]
+    assert m["stamm"]["AAA"] == {"name": "Alpha Inc.", "branche": "Biotechnology"}
+    assert m["stamm"]["BRK-B"]["name"] == "Berk"
+    # Name/Branche fuellen nur Luecken und nur bei US-Werten
+    zeilen = universum.baue([_zeile("AAA"), ("eu", _zeile("BBB.DE")[1])], {}, {}, {},
+                            scorer.fremdtext,
+                            stamm={"AAA": m["stamm"]["AAA"],
+                                   "BBB.DE": {"name": "X", "branche": "Y"}})
+    assert zeilen[0]["n"] == "Alpha Inc." and zeilen[0]["bg"] == "Biotechnologie"
+    assert zeilen[1]["n"] != "X" and zeilen[1]["b"] is None
+
+
+def test_gesamtmarkt_behaelt_letzten_stand_bei_ausfall():
+    alt = universum.PROFIL_CACHE
+    with tempfile.TemporaryDirectory() as ordner:
+        universum.PROFIL_CACHE = os.path.join(ordner, "p.json")
+        try:
+            assert universum.gesamtmarkt([], abruf=lambda: []) is None
+            liste = [{"symbol": f"S{i}", "name": "N Common Stock", "lastsale": "$50.00",
+                      "sector": "Energy", "industry": ""}
+                     for i in range(universum.MARKT_MIN_ZEILEN)]
+            erst = universum.gesamtmarkt([], abruf=lambda: liste)
+            assert erst["sektoren"]["XLE"]["fehlt"] == universum.MARKT_MIN_ZEILEN
+            assert universum.gesamtmarkt([], abruf=lambda: [])["sektoren"] == erst["sektoren"]
+            assert universum.lade_profile().get("_MARKT") is None
+        finally:
+            universum.PROFIL_CACHE = alt
+
+
 def test_baue_filtert_fremdtext_und_ungueltige_symbole():
     ts = [_zeile("EVIL<img>"), _zeile("OK1"), _zeile("OK1"), _zeile("")]
     sh = {"OK1": {"name": 'Boese <script>alert("x")</script> AG',

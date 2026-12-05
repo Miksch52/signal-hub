@@ -36,6 +36,7 @@ import os
 import re
 import sys
 import time
+import urllib.request
 from datetime import datetime, timezone
 
 HIER = os.path.dirname(os.path.abspath(__file__))
@@ -100,10 +101,10 @@ def sektor_schluessel(bezeichnung):
 _BRANCHEN_REGELN = [
     # Gesundheit
     (r"in vitro|diagnostics|commercial physical|laboratory analytical", "Diagnostik & Forschung"),
-    (r"electromedical|medical devices|medical instruments|medical/dental", "Medizintechnik"),
+    (r"electromedical|medical electronics|ophthalmic|medical devices|medical instruments|medical/dental", "Medizintechnik"),
     (r"^biotechnology", "Biotechnologie"),
     (r"drug manufacturers|other pharmaceuticals|medicinal chemicals", "Pharma"),
-    (r"medical care|hospital|medical/nursing|medical specialities", "Gesundheitsdienste"),
+    (r"misc health|medical care|hospital|medical/nursing|medical specialities", "Gesundheitsdienste"),
     (r"healthcare plans", "Krankenversicherer"),
     (r"health information", "Gesundheits-IT"),
     (r"medical distribution", "Pharmahandel"),
@@ -124,10 +125,10 @@ _BRANCHEN_REGELN = [
     (r"internet content", "Internet-Inhalte"),
     (r"electronic gaming", "Videospiele"),
     (r"advertising", "Werbung"),
-    (r"entertainment|movies|broadcasting|publishing", "Medien & Unterhaltung"),
+    (r"pay television|entertainment|movies|broadcasting|publishing", "Medien & Unterhaltung"),
     # Finanzen
     (r"^banks - regional", "Regionalbanken"),
-    (r"^banks|commercial banks", "Banken"),
+    (r"^banks|commercial banks|major banks", "Banken"),
     (r"insurance brokers", "Versicherungsmakler"),
     (r"insurance|insurers", "Versicherungen"),
     (r"asset management|investment managers", "Vermögensverwaltung"),
@@ -144,13 +145,13 @@ _BRANCHEN_REGELN = [
     (r"oil & gas integrated|integrated oil", "Öl & Gas – integriert"),
     (r"midstream|oil/gas transmission", "Öl & Gas – Pipelines"),
     (r"refining", "Öl & Gas – Raffinerie"),
-    (r"oil & gas equipment|oil & gas drilling|oil and gas field", "Öl & Gas – Ausrüstung"),
+    (r"oilfield|oil & gas equipment|oil & gas drilling|oil and gas field", "Öl & Gas – Ausrüstung"),
     (r"uranium", "Uran"),
     (r"coal", "Kohle"),
     # Rohstoffe
     (r"gold|silver|precious metals", "Edelmetalle"),
     (r"steel", "Stahl"),
-    (r"copper|aluminum|industrial metals", "Industriemetalle & Bergbau"),
+    (r"copper|aluminum|industrial metals|metal mining|mining & quarrying", "Industriemetalle & Bergbau"),
     (r"agricultural inputs", "Dünger & Agrarchemie"),
     (r"chemicals|paints|plastic|industrial specialties", "Chemie"),
     (r"retail: building materials|home improvement retail", "Baumärkte"),
@@ -158,8 +159,8 @@ _BRANCHEN_REGELN = [
     (r"packaging", "Verpackung"),
     (r"paper|forest|lumber", "Papier & Holz"),
     # Industrie
-    (r"aerospace|military/government", "Luft- & Raumfahrt, Verteidigung"),
-    (r"farm & heavy|construction machinery", "Bau- & Landmaschinen"),
+    (r"aerospace|military/government|ordnance", "Luft- & Raumfahrt, Verteidigung"),
+    (r"farm & heavy|construction machinery|construction/ag equipment", "Bau- & Landmaschinen"),
     (r"industrial machinery|fluid controls|metal fabrication", "Industriemaschinen"),
     (r"electrical equipment|electrical products", "Elektrische Ausrüstung"),
     (r"engineering & construction|general bldg contractors", "Bau & Ingenieurwesen"),
@@ -168,7 +169,7 @@ _BRANCHEN_REGELN = [
     (r"airlines|airports", "Fluggesellschaften"),
     (r"trucking|integrated freight|air freight|transportation services|marine", "Transport & Logistik"),
     (r"industrial distribution|catalog/specialty distribution", "Industriehandel"),
-    (r"waste|pollution", "Entsorgung & Umwelt"),
+    (r"waste|pollution|environmental services", "Entsorgung & Umwelt"),
     (r"rental", "Vermietung & Leasing"),
     (r"tools", "Werkzeuge"),
     (r"staffing|consulting|professional services|business services|commercial services|security & protection|office equipment", "Unternehmensdienste"),
@@ -177,9 +178,9 @@ _BRANCHEN_REGELN = [
     (r"apparel retail|clothing/shoe", "Bekleidungshandel"),
     (r"apparel|garments|footwear|shoe manufacturing", "Bekleidung & Schuhe"),
     (r"luxury", "Luxusgüter"),
-    (r"auto manufacturers|motor vehicles", "Autohersteller"),
-    (r"auto parts", "Autozulieferer"),
-    (r"auto & truck dealerships", "Autohandel"),
+    (r"auto manufactur|motor vehicles", "Autohersteller"),
+    (r"auto parts|automotive aftermarket", "Autozulieferer"),
+    (r"auto & truck dealerships|auto dealers", "Autohandel"),
     (r"recreational vehicles", "Freizeitfahrzeuge"),
     (r"homebuilding|residential construction", "Hausbau"),
     (r"restaurants", "Restaurants"),
@@ -189,13 +190,14 @@ _BRANCHEN_REGELN = [
     (r"education", "Bildung"),
     (r"personal services|other consumer services", "Verbraucherdienste"),
     (r"furnishings", "Einrichtung & Haushaltsgeräte"),
+    (r"drug stores", "Apotheken & Drogerien"),
     (r"grocery|food chains", "Lebensmittelhandel"),
     (r"department|discount stores", "Kaufhäuser & Discounter"),
-    (r"specialty retail", "Fachhandel"),
+    (r"specialty retail|other specialty stores|auto & home supply", "Fachhandel"),
     # Basiskonsum
     (r"beverages", "Getränke"),
     (r"food distribut", "Lebensmittel-Großhandel"),
-    (r"packaged foods|confectioners|farm products", "Nahrungsmittel"),
+    (r"packaged foods|confectioners|farm products|specialty foods|meat/poultry|farming/seeds", "Nahrungsmittel"),
     (r"tobacco", "Tabak"),
     (r"household & personal|package goods/cosmetics", "Haushalts- & Körperpflege"),
     # Versorger
@@ -385,6 +387,99 @@ def backfill_sektoren(symbole, limit, profil_fn=None, pause=0.3):
 
 
 # ---------------------------------------------------------------------------
+# Gesamtmarkt USA (seit 2026-12-05)
+# ---------------------------------------------------------------------------
+# Das Universum ist nur das des Trend-Screeners (Index-Werte plus die 1.500
+# umsatzstaerksten US-Aktien ab 10 $). Damit das Dashboard je Sektor zeigen
+# kann, wie viele Werte FEHLEN, wird die oeffentliche Nasdaq-Gesamtliste (ein
+# Abruf, ~7.000 US-Titel mit Sektor/Branche) gegengerechnet. Sie fuellt nebenbei
+# fehlende US-Namen und -Branchen. Keine Kurse werden uebernommen. Das Ergebnis
+# liegt im Profil-Cache unter "_markt" (ueber R2 _state/ gesichert): scheitert
+# der Abruf, gilt der letzte Stand.
+NASDAQ_LISTE_URL = ("https://api.nasdaq.com/api/screener/stocks"
+                    "?tableonly=true&download=true")
+MARKT_MIN_PREIS = 10.0           # wie US_LIQUID_MIN_PRICE im Trend-Screener
+MARKT_MIN_ZEILEN = 3000          # weniger = unvollstaendige Antwort, verwerfen
+_KEINE_AKTIE = re.compile(
+    r"\bwarrants?\b|\brights?\b|preferred (stock|share|securit|unit)|"
+    r"preference share|\bnotes\b|debenture|%", re.I)
+_UNIT = re.compile(r"\bunits?\b", re.I)
+_MLP = re.compile(r"limited partner|common units?", re.I)
+_NAMENS_ENDE = re.compile(
+    r"\s+(common stock|common shares?|ordinary shares?|capital stock|"
+    r"american depositary (shares?|receipts?)|class [a-c] (common|ordinary|"
+    r"subordinate|capital)).*$", re.I)
+
+
+def _norm(sym):
+    return (sym or "").strip().upper().replace("/", "-").replace(".", "-")
+
+
+def _nasdaq_liste():
+    import scorer
+    kopf = {"User-Agent": scorer.UA["User-Agent"],
+            "Accept": "application/json, text/plain, */*",
+            "Accept-Language": "en-US,en;q=0.9"}
+    try:
+        req = urllib.request.Request(NASDAQ_LISTE_URL, headers=kopf)
+        with urllib.request.urlopen(req, timeout=40, context=scorer.SSL_CTX) as r:
+            return ((json.load(r).get("data") or {}).get("rows")) or []
+    except Exception as e:  # Netz/403: letzter Stand aus dem Cache gilt
+        print(f"Nasdaq-Gesamtliste nicht ladbar: {e}")
+        return []
+
+
+def ist_aktie(zeile):
+    """Stammaktie/ADR/MLP - keine Vorzugsaktien, Optionsscheine, Mantelfirmen."""
+    sym, name = zeile.get("symbol") or "", zeile.get("name") or ""
+    if "^" in sym or (zeile.get("industry") or "") == "Blank Checks":
+        return False
+    if _KEINE_AKTIE.search(name):
+        return False
+    return not (_UNIT.search(name) and not _MLP.search(name))
+
+
+def markt_vergleich(liste, zeilen):
+    """Aus der Gesamtliste: je Sektor-ETF die US-Aktien, die NICHT im Universum
+    sind ('fehlt' ab 10 $, 'klein' darunter), plus Name/Branche der US-Werte im
+    Universum. Reine Funktion (testbar ohne Netz)."""
+    us = {_norm(x["s"]): x["s"] for x in zeilen if x["m"] == "us"}
+    sektoren, stamm = {}, {}
+    for r in liste:
+        n = _norm(r.get("symbol"))
+        if n in us:
+            name = _NAMENS_ENDE.sub("", (r.get("name") or "").strip())
+            stamm[us[n]] = {"name": name or None,
+                            "branche": (r.get("industry") or "").strip() or None}
+            continue
+        k = sektor_schluessel(r.get("sector"))
+        if not k or not ist_aktie(r):
+            continue
+        try:                                     # "$1,234.50" (US-Format)
+            preis = float((r.get("lastsale") or "").strip().lstrip("$").replace(",", ""))
+        except ValueError:
+            continue
+        e = sektoren.setdefault(k, {"fehlt": 0, "klein": 0})
+        e["fehlt" if preis >= MARKT_MIN_PREIS else "klein"] += 1
+    return {"sektoren": sektoren, "stamm": stamm}
+
+
+def gesamtmarkt(zeilen, abruf=None):
+    """Aktueller Vergleich (und Cache) oder letzter Stand; None ohne beides."""
+    cache = _json(PROFIL_CACHE) if os.path.exists(PROFIL_CACHE) else {}
+    if not isinstance(cache, dict):
+        cache = {}
+    liste = (abruf or _nasdaq_liste)()
+    if len(liste) < MARKT_MIN_ZEILEN:
+        return cache.get("_markt")
+    markt = markt_vergleich(liste, zeilen)
+    markt["stand"] = datetime.now().strftime("%Y-%m-%d")
+    cache["_markt"] = markt
+    pfade.schreibe_json_atomar(PROFIL_CACHE, cache, ensure_ascii=False)
+    return markt
+
+
+# ---------------------------------------------------------------------------
 # Zusammenfuehren
 # ---------------------------------------------------------------------------
 def crv_fuer(sym, zeile, crv_werte):
@@ -402,7 +497,8 @@ def crv_fuer(sym, zeile, crv_werte):
     return {"cr": w.get("crv"), "sp": w.get("sp"), "cq": w.get("q")}
 
 
-def baue(ts_zeilen, m360, signalhub, profile, fremdtext, crv_werte=None):
+def baue(ts_zeilen, m360, signalhub, profile, fremdtext, crv_werte=None,
+         stamm=None):
     """Liste kompakter Zeilen; reine Funktion (testbar ohne Dateien)."""
     zeilen = []
     gesehen = set()
@@ -421,13 +517,14 @@ def baue(ts_zeilen, m360, signalhub, profile, fremdtext, crv_werte=None):
             if k:
                 schluessel, quelle, bezeichnung = k, q, bez
                 break
-        branche = sh.get("branche") or pr.get("branche")
+        nq = (stamm or {}).get(sym, {}) if markt == "us" else {}
+        branche = sh.get("branche") or pr.get("branche") or nq.get("branche")
         preis, sma50 = _zahl(r.get("price"), 2), _zahl(r.get("sma50"), 2)
         v50 = _zahl((preis / sma50 - 1) * 100) if preis and sma50 else None
         tv = tv_symbol(sym, markt)
         zeilen.append({
             "s": sym, "m": markt,
-            "n": fremdtext(sh.get("name") or m.get("name") or None, 60),
+            "n": fremdtext(sh.get("name") or m.get("name") or nq.get("name") or None, 60),
             "k": schluessel, "q": quelle,
             "b": fremdtext(branche, 60) if branche else None,
             "bg": branchengruppe(branche),
@@ -470,7 +567,13 @@ def main(backfill=BACKFILL_STANDARD):
             print(f"Profilabruf: {n} Werte nachgefragt.")
             profile = lade_profile()
             zeilen = baue(ts, m360, signalhub, profile, fremdtext, crv_werte)
+    markt = gesamtmarkt(zeilen)
+    if markt:
+        zeilen = baue(ts, m360, signalhub, profile, fremdtext, crv_werte,
+                      markt.get("stamm"))
     out = {
+        "markt": {"stand": markt["stand"], "min_preis": MARKT_MIN_PREIS,
+                  "sektoren": markt["sektoren"]} if markt else None,
         "stand": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "sektoren": SEKTOREN,
         "abdeckung": abdeckung(zeilen),
