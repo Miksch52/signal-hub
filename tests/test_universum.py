@@ -59,9 +59,35 @@ def test_baue_vorrang_und_felder():
     assert z["AAA"]["k"] == "XLV" and z["AAA"]["q"] == "yahoo"
     assert z["BBB"]["k"] == "XLK" and z["BBB"]["q"] == "yahoo"      # Yahoo vor TradingView
     assert z["BBB"]["n"] == "Beta Inc." and z["BBB"]["b"] == "Software"
+    assert z["BBB"]["bg"] == "Software" and z["CCC"]["bg"] == "REITs"
+    assert z["AAA"]["bg"] is None                                    # keine Branche
     assert z["CCC"]["k"] == "XLRE" and z["CCC"]["q"] == "profil"    # Profil vor TradingView
     assert z["AAA"]["v50"] == 10.0                                   # 110 / 100
     assert z["AAA"]["tt"] == 8 and z["AAA"]["l"] == 1
+
+
+def test_branchengruppe_vereint_yahoo_und_nasdaq():
+    g = universum.branchengruppe
+    # dieselbe Branche aus beiden Taxonomien -> eine Gruppe
+    assert g("Biotechnology") == g("Biotechnology: Pharmaceutical Preparations") == "Biotechnologie"
+    assert g("Software - Application") == g("Computer Software: Prepackaged Software") == "Software"
+    assert g("Oil & Gas Integrated") == g("Integrated oil Companies") == "Öl & Gas – integriert"
+    # Reihenfolge: speziell vor allgemein
+    assert g("Biotechnology: Biological Products (No Diagnostic Substances") == "Biotechnologie"
+    assert g("Biotechnology: In Vitro & In Vivo Diagnostic Substances") == "Diagnostik & Forschung"
+    assert g("Biotechnology: Electromedical & Electrotherapeutic Apparatus") == "Medizintechnik"
+    assert g("Semiconductor Equipment & Materials") == "Halbleiter-Ausrüstung"
+    assert g("Semiconductors") == "Halbleiter"
+    assert g("Banks - Regional") == "Regionalbanken" and g("Banks - Diversified") == "Banken"
+    assert g("Investment Bankers/Brokers/Service") == "Kapitalmärkte & Broker"
+    assert g("Insurance Brokers") == "Versicherungsmakler"
+    assert g("RETAIL: Building Materials") == "Baumärkte" and g("Building Materials") == "Baustoffe"
+    assert g("Utilities - Regulated Water") == "Wasserversorger"
+    assert g("Radio And Television Broadcasting And Communications Equipme") == "Kommunikationstechnik"
+    assert g("Finance: Consumer Services") == "Kreditdienste"
+    assert g("Other Consumer Services") == "Verbraucherdienste"
+    # unbekannt / leer -> None (Dashboard zeigt dann die Originalbranche)
+    assert g("Voellig neue Branche") is None and g(None) is None and g("") is None
 
 
 def test_baue_filtert_fremdtext_und_ungueltige_symbole():

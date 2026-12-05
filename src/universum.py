@@ -13,7 +13,8 @@ holen:
   * lokale Profil-Caches (profil_cache.json des Scorers, universum_profil.json)
 
 Ergebnis: data/universum.json. Daraus baut das Minervini Dashboard die
-aufklappbare Werteliste je Sektor-ETF (Tab Sektoren). Der Trend-Screener liefert
+aufklappbare Werteliste je Sektor-ETF und die Branchen-Rangliste (Tab
+Sektoren; Feld bg = deutsche Branchengruppe, siehe branchengruppe()). Der Trend-Screener liefert
 fuer US-Werte keinen Sektor - er wird aus den Quellen oben ergaenzt; Luecken
 fuellt ein kleiner Profilabruf in Portionen (--backfill N, Cache in
 universum_profil.json, in der Cloud ueber R2 _state/ gesichert; Yahoo, bei
@@ -87,6 +88,135 @@ _ZUORDNUNG = {
 def sektor_schluessel(bezeichnung):
     """SPDR-Schluessel zu einer Sektorbezeichnung beliebiger Quelle (oder None)."""
     return _ZUORDNUNG.get((bezeichnung or "").strip().lower())
+
+
+# Branchengruppen (seit 2026-12-05): Yahoo ("Biotechnology", "Banks - Regional")
+# und Nasdaq/SIC ("Biotechnology: Pharmaceutical Preparations") benennen
+# Branchen verschieden. Diese Regeln fassen beide zu einer deutschen Gruppe
+# zusammen, damit die Branchen-Rangliste im Dashboard gleichartige Werte
+# zusammen zaehlt. Reihenfolge zaehlt: die erste passende Regel gewinnt
+# (spezielle vor allgemeinen). Nasdaq "Pharmaceutical Preparations" sind
+# ueberwiegend Biotech-Werte (XNCR, KNSA, VRDN ...) -> Biotechnologie.
+_BRANCHEN_REGELN = [
+    # Gesundheit
+    (r"in vitro|diagnostics|commercial physical|laboratory analytical", "Diagnostik & Forschung"),
+    (r"electromedical|medical devices|medical instruments|medical/dental", "Medizintechnik"),
+    (r"^biotechnology", "Biotechnologie"),
+    (r"drug manufacturers|other pharmaceuticals|medicinal chemicals", "Pharma"),
+    (r"medical care|hospital|medical/nursing|medical specialities", "Gesundheitsdienste"),
+    (r"healthcare plans", "Krankenversicherer"),
+    (r"health information", "Gesundheits-IT"),
+    (r"medical distribution", "Pharmahandel"),
+    # Technologie
+    (r"semiconductor equipment", "Halbleiter-Ausrüstung"),
+    (r"semiconductor", "Halbleiter"),
+    (r"software|programming, data processing", "Software"),
+    (r"information technology services|edp services", "IT-Dienstleistungen"),
+    (r"communications? equipme", "Kommunikationstechnik"),
+    (r"computer hardware|computer manufacturing|computer peripheral", "Computer-Hardware"),
+    (r"electronic components", "Elektronische Bauteile"),
+    (r"scientific & technical instruments", "Messtechnik & Instrumente"),
+    (r"electronics & computer distribution", "Elektronik-Distribution"),
+    (r"solar", "Solar"),
+    (r"consumer electronics", "Unterhaltungselektronik"),
+    # Kommunikation
+    (r"telecom", "Telekom"),
+    (r"internet content", "Internet-Inhalte"),
+    (r"electronic gaming", "Videospiele"),
+    (r"advertising", "Werbung"),
+    (r"entertainment|movies|broadcasting|publishing", "Medien & Unterhaltung"),
+    # Finanzen
+    (r"^banks - regional", "Regionalbanken"),
+    (r"^banks|commercial banks", "Banken"),
+    (r"insurance brokers", "Versicherungsmakler"),
+    (r"insurance|insurers", "Versicherungen"),
+    (r"asset management|investment managers", "Vermögensverwaltung"),
+    (r"capital markets|investment bankers", "Kapitalmärkte & Broker"),
+    (r"financial data|stock exchanges", "Börsen & Finanzdaten"),
+    (r"credit services|finance: consumer", "Kreditdienste"),
+    (r"mortgage finance", "Hypothekenfinanzierer"),
+    (r"conglomerates", "Mischkonzerne"),
+    # Immobilien
+    (r"reit|real estate investment trusts", "REITs"),
+    (r"real estate", "Immobilien & -dienste"),
+    # Energie
+    (r"oil & gas e&p|oil & gas production", "Öl & Gas – Förderung"),
+    (r"oil & gas integrated|integrated oil", "Öl & Gas – integriert"),
+    (r"midstream|oil/gas transmission", "Öl & Gas – Pipelines"),
+    (r"refining", "Öl & Gas – Raffinerie"),
+    (r"oil & gas equipment|oil & gas drilling|oil and gas field", "Öl & Gas – Ausrüstung"),
+    (r"uranium", "Uran"),
+    (r"coal", "Kohle"),
+    # Rohstoffe
+    (r"gold|silver|precious metals", "Edelmetalle"),
+    (r"steel", "Stahl"),
+    (r"copper|aluminum|industrial metals", "Industriemetalle & Bergbau"),
+    (r"agricultural inputs", "Dünger & Agrarchemie"),
+    (r"chemicals|paints|plastic|industrial specialties", "Chemie"),
+    (r"retail: building materials|home improvement retail", "Baumärkte"),
+    (r"building materials", "Baustoffe"),
+    (r"packaging", "Verpackung"),
+    (r"paper|forest|lumber", "Papier & Holz"),
+    # Industrie
+    (r"aerospace|military/government", "Luft- & Raumfahrt, Verteidigung"),
+    (r"farm & heavy|construction machinery", "Bau- & Landmaschinen"),
+    (r"industrial machinery|fluid controls|metal fabrication", "Industriemaschinen"),
+    (r"electrical equipment|electrical products", "Elektrische Ausrüstung"),
+    (r"engineering & construction|general bldg contractors", "Bau & Ingenieurwesen"),
+    (r"building products", "Bauprodukte"),
+    (r"railroads", "Bahn"),
+    (r"airlines|airports", "Fluggesellschaften"),
+    (r"trucking|integrated freight|air freight|transportation services|marine", "Transport & Logistik"),
+    (r"industrial distribution|catalog/specialty distribution", "Industriehandel"),
+    (r"waste|pollution", "Entsorgung & Umwelt"),
+    (r"rental", "Vermietung & Leasing"),
+    (r"tools", "Werkzeuge"),
+    (r"staffing|consulting|professional services|business services|commercial services|security & protection|office equipment", "Unternehmensdienste"),
+    # Konsum
+    (r"internet retail", "Online-Handel"),
+    (r"apparel retail|clothing/shoe", "Bekleidungshandel"),
+    (r"apparel|garments|footwear|shoe manufacturing", "Bekleidung & Schuhe"),
+    (r"luxury", "Luxusgüter"),
+    (r"auto manufacturers|motor vehicles", "Autohersteller"),
+    (r"auto parts", "Autozulieferer"),
+    (r"auto & truck dealerships", "Autohandel"),
+    (r"recreational vehicles", "Freizeitfahrzeuge"),
+    (r"homebuilding|residential construction", "Hausbau"),
+    (r"restaurants", "Restaurants"),
+    (r"resorts & casinos|gambling", "Casinos & Glücksspiel"),
+    (r"hotels|lodging|travel services", "Hotels & Reisen"),
+    (r"leisure|amusement|recreational games", "Freizeit"),
+    (r"education", "Bildung"),
+    (r"personal services|other consumer services", "Verbraucherdienste"),
+    (r"furnishings", "Einrichtung & Haushaltsgeräte"),
+    (r"grocery|food chains", "Lebensmittelhandel"),
+    (r"department|discount stores", "Kaufhäuser & Discounter"),
+    (r"specialty retail", "Fachhandel"),
+    # Basiskonsum
+    (r"beverages", "Getränke"),
+    (r"food distribut", "Lebensmittel-Großhandel"),
+    (r"packaged foods|confectioners|farm products", "Nahrungsmittel"),
+    (r"tobacco", "Tabak"),
+    (r"household & personal|package goods/cosmetics", "Haushalts- & Körperpflege"),
+    # Versorger
+    (r"water", "Wasserversorger"),
+    (r"gas distribution|regulated gas", "Gasversorger"),
+    (r"renewable|power generation|independent power", "Strom – erneuerbar & unabhängig"),
+    (r"utilities", "Stromversorger"),
+]
+_BRANCHEN_REGELN = [(re.compile(m), g) for m, g in _BRANCHEN_REGELN]
+
+
+def branchengruppe(branche):
+    """Deutsche Branchengruppe zu einer Yahoo-/Nasdaq-Branche, sonst None
+    (dann zeigt das Dashboard die Originalbranche)."""
+    b = (branche or "").strip().lower()
+    if not b:
+        return None
+    for muster, gruppe in _BRANCHEN_REGELN:
+        if muster.search(b):
+            return gruppe
+    return None
 
 
 # Yahoo-Endung -> TradingView-Boerse. Geprueft am 2026-12-01 ueber die
@@ -300,6 +430,7 @@ def baue(ts_zeilen, m360, signalhub, profile, fremdtext, crv_werte=None):
             "n": fremdtext(sh.get("name") or m.get("name") or None, 60),
             "k": schluessel, "q": quelle,
             "b": fremdtext(branche, 60) if branche else None,
+            "bg": branchengruppe(branche),
             "rs": _zahl(r.get("rs"), 0), "tt": _zahl(r.get("passed"), 0),
             "l": 1 if r.get("leader") else 0,
             "mv": 1 if r.get("minervini") else 0,
