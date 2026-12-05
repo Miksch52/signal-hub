@@ -3623,7 +3623,7 @@ const tagKurz = tag => { const [j,m,d] = String(tag||'').split('-'); return d ? 
 
 function tiefenanalyseBlock(){
   return `<details class="acc" id="acc-tief">
-    <summary>🔬 Tiefenanalyse <span class="acc-sub">Management, Zahlen, Chancen, Risiken, CAN SLIM</span><span class="acc-pill u-na" id="tief-pill">…</span><span class="chev">▾</span></summary>
+    <summary>🔬 Tiefenanalyse <span class="acc-sub">Unternehmen, Management, Zahlen, Risiken, CAN SLIM</span><span class="acc-pill u-na" id="tief-pill">…</span><span class="chev">▾</span></summary>
     <div class="acc-body"><div id="tiefwrap"><div class="pivotcard"><div class="pdetail" style="color:var(--muted)">Prüft, ob schon eine Analyse gespeichert ist …</div></div></div></div>
   </details>`;
 }
@@ -3672,7 +3672,7 @@ async function ladeTiefenanalyse(opts){
 }
 function tiefLeer(){
   return `<div class="pivotcard"><div class="pdetail">Für diesen Wert ist noch keine Tiefenanalyse gespeichert.</div>
-    <div class="pdetail" style="color:var(--muted);font-size:12.5px;margin-bottom:0">Sie holt Kennzahlen, die jüngste Ergebnis-Pressemitteilung bei der SEC (US-Werte und Europäer mit US-Listing), Schlagzeilen, den Katalysator der letzten 7 Tage${TIEF.markt==='USA'?' sowie Insider- und Analystendaten':''} und lässt sie auswerten. Das Ergebnis wird gespeichert und ist danach auf allen Geräten sichtbar.</div></div>
+    <div class="pdetail" style="color:var(--muted);font-size:12.5px;margin-bottom:0">Sie beschreibt Unternehmen, Wettbewerber und Perspektiven per Websuche und holt Kennzahlen, die jüngste Ergebnis-Pressemitteilung bei der SEC (US-Werte und Europäer mit US-Listing), Schlagzeilen, den Katalysator der letzten 7 Tage${TIEF.markt==='USA'?' sowie Insider- und Analystendaten':''} und lässt sie auswerten. Das Ergebnis wird gespeichert und ist danach auf allen Geräten sichtbar.</div></div>
     ${tiefKnopf('🔬 Tiefenanalyse erstellen', {erstellen: true})}`;
 }
 function tiefLink(url, text){
@@ -3688,6 +3688,33 @@ function tiefBusinessQuant(bq){
   if((bq.eps_schaetzungen||[]).length) teile.push(`<div class="qtable-wrap" style="margin-top:8px"><table class="qtable"><thead><tr><th>Jahr</th><th>Art</th><th>Ist-EPS</th><th>Konsens</th></tr></thead><tbody>${bq.eps_schaetzungen.map(e => `<tr><td>${esc(e.jahr)}</td><td>${e.art==='Ist'?'Ist':'Schätzung'}</td><td>${e.ist!=null?Number(e.ist).toFixed(2):'—'}</td><td>${e.konsens!=null?Number(e.konsens).toFixed(2):'—'}</td></tr>`).join('')}</tbody></table></div>`);
   return teile.length ? `<div class="subhead" style="margin-top:18px">🏦 Insider und Analysten <span class="sub">Business Quant, nur US-Werte</span></div><div class="pivotcard">${teile.join('')}</div>` : '';
 }
+// "Das Unternehmen": eigene Websuche im Worker (unternehmenWebsuche), Text ist
+// Fremdinhalt. Ohne Fundstellen liefert der Worker nur den Grund.
+function tiefUnternehmen(u){
+  const rahmen = inhalt => `<details class="acc" style="margin-top:12px">
+    <summary>🏢 Das Unternehmen <span class="acc-sub">Geschäft, Wettbewerb, Perspektiven</span><span class="chev">▾</span></summary>
+    <div class="acc-body">${inhalt}</div></details>`;
+  if(!u) return rahmen('<div class="pdetail" style="color:var(--muted)">Diese gespeicherte Analyse enthält den Teil noch nicht. Mit „neu erstellen“ unten wird er ergänzt.</div>');
+  if(!u.gefunden) return rahmen(`<div class="pdetail" style="color:var(--muted)">Nicht belegt: ${esc(u.grund || 'keine Quellen gefunden')}. Es wird nichts ergänzt oder geschätzt.</div>`);
+  const absatz = (titel, text) => `<div class="pdetail"><b>${titel}</b><br>${esc(text || 'nicht belegt')}</div>`;
+  const punkte = (titel, liste) => `<div class="pdetail"><b>${titel}</b>${(liste||[]).length ? `<ul class="ta-liste">${liste.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>` : '<br>nicht belegt'}</div>`;
+  const wb = (u.wettbewerber||[]).length
+    ? `<ul class="ta-liste">${u.wettbewerber.map(w => `<li><b>${esc(w.name)}</b><br><span style="color:var(--muted)">Überschneidung:</span> ${esc(w.ueberschneidung || 'nicht belegt')}<br><span style="color:var(--muted)">Unterschied:</span> ${esc(w.unterschied || 'nicht belegt')}</li>`).join('')}</ul>`
+    : '<br>nicht belegt';
+  const quellen = (u.quellen||[]).filter(nurHttps);
+  return rahmen(`<div class="pivotcard">
+      ${absatz('🏭 Was es macht', u.geschaeft)}
+      ${punkte('⭐ Was es auszeichnet', u.auszeichnung)}
+      ${punkte('🔻 Schwächen und Abhängigkeiten', u.schwaechen)}
+      <div class="pdetail"><b>🥊 Direkte Wettbewerber</b>${wb}</div>
+      ${absatz('🔭 Perspektiven', u.ausblick)}
+      ${punkte('📈 Wachstumstreiber', u.treiber)}
+      ${punkte('🌬️ Gegenwind', u.gegenwind)}
+    </div>
+    <div class="pivotcard"><div class="pdetail"><b>🔗 Quellen der Websuche</b><ul class="ta-liste">${quellen.map(x=>`<li>${tiefLink(x, katHostname(x))}</li>`).join('')}</ul></div></div>
+    <div style="font-size:10.5px;color:var(--muted)">Per Websuche (Perplexity) zusammengefasst, mit der Vorgabe, nichts zu erfinden. Fehler sind trotzdem möglich: wichtige Angaben in den Quellen prüfen.</div>`);
+}
+
 function renderTiefenanalyse(a){
   const q = a.quellen || {};
   const absatz = (titel, text) => text ? `<div class="pdetail"><b>${titel}</b><br>${esc(text)}</div>` : '';
@@ -3708,6 +3735,9 @@ function renderTiefenanalyse(a){
   return `
     <div class="pivotcard">
       ${absatz('📌 Kurzfazit', a.kurzfazit)}
+    </div>
+    ${tiefUnternehmen(a.unternehmen)}
+    <div class="pivotcard" style="margin-top:12px">
       ${absatz(`🗣️ Was das Management sagt${pm ? ` <span style="color:var(--muted);font-weight:400;font-size:11px">(Pressemitteilung vom ${esc(tagKurz(pm.datum))})</span>`
         : mw ? ` <span style="color:var(--muted);font-weight:400;font-size:11px">(laut ${esc(mw.domain)}${mw.datum ? ', Bericht vom ' + esc(tagKurz(mw.datum)) : ''} · Websuche, sinngemäß zusammengefasst)</span>` : ''}`, a.management)}
       ${absatz('📊 Zahlen im Trend', a.zahlen)}
