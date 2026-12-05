@@ -784,7 +784,7 @@ function renderDirekt(t){
     </details>
 
     <details class="acc" open>
-      <summary>💵 Fundamentalanalyse <span class="acc-sub">CANSLIM/Code 33, Bilanzforensik (Schilit/Graham), Dividende, Innerer Wert, Story</span><span class="chev">▾</span></summary>
+      <summary>💵 Fundamentalanalyse <span class="acc-sub">CANSLIM/Code 33, Bilanzforensik (Schilit/Graham), Dividende, Innerer Wert, Bewertung, News</span><span class="chev">▾</span></summary>
       <div class="acc-body">
         <div class="fgrid">
           <div class="fcard fcard-na" id="code33wrap"><span class="dot d-na"></span><div class="fcard-body">
@@ -826,8 +826,8 @@ function renderDirekt(t){
           </div></div>
         </div>
 
-        <div class="subhead">📰 Story &amp; News <span class="sub">live Yahoo Finance/KI-Zusammenfassung</span></div>
-        <div id="storyblock"><div class="pivotcard"><div class="pdetail" style="color:var(--muted)">Lädt Fundamentaldaten, News und Story …</div></div></div>
+        <div class="subhead">💹 Bewertung &amp; Schlagzeilen <span class="sub">live von Yahoo Finance</span></div>
+        <div id="storyblock"><div class="pivotcard"><div class="pdetail" style="color:var(--muted)">Lädt Fundamentaldaten und Schlagzeilen …</div></div></div>
       </div>
     </details>
 
@@ -2699,7 +2699,7 @@ function keyPointsBlock(t, regime, p, v, s){
       <button type="button" onclick="springeZu('acc-mv')">🎓 Minervini-Stufen</button>
       <button type="button" onclick="springeZu('acc-dash')">📊 Säulen &amp; Sektor</button>
       <button type="button" onclick="springeZu('acc-tief')">🔬 Tiefenanalyse</button>
-      <button type="button" onclick="springeZu('acc-fund','storyblock')">📰 Story &amp; Zahlen</button>
+      <button type="button" onclick="springeZu('acc-fund','storyblock')">💹 Bewertung &amp; News</button>
     </div>
   </div>`;
 }
@@ -3183,7 +3183,7 @@ function render(sig, piv, pa, regime){
     </details>
 
     <details class="acc" id="acc-fund">
-      <summary>💵 Fundamentalanalyse <span class="acc-sub">Code 33, Quartale, Bilanzforensik (Schilit/Graham), Dividende, Innerer Wert, Story</span><span class="chev">▾</span></summary>
+      <summary>💵 Fundamentalanalyse <span class="acc-sub">Code 33, Quartale, Bilanzforensik (Schilit/Graham), Dividende, Innerer Wert, Bewertung, News</span><span class="chev">▾</span></summary>
       <div class="acc-body">
         <div class="fgrid">
           <div class="fcard fcard-na"><span class="dot d-na"></span><div class="fcard-body">
@@ -3229,8 +3229,8 @@ function render(sig, piv, pa, regime){
           </div></div>
         </div>
 
-        <div class="subhead">📰 Story &amp; News <span class="sub">live Yahoo Finance/KI-Zusammenfassung</span></div>
-        <div id="storyblock"><div class="pivotcard"><div class="pdetail" style="color:var(--muted)">Lädt Fundamentaldaten, News und Story …</div></div></div>
+        <div class="subhead">💹 Bewertung &amp; Schlagzeilen <span class="sub">live von Yahoo Finance</span></div>
+        <div id="storyblock"><div class="pivotcard"><div class="pdetail" style="color:var(--muted)">Lädt Fundamentaldaten und Schlagzeilen …</div></div></div>
       </div>
     </details>
 
@@ -3331,10 +3331,17 @@ function renderStory(d){
     </div>`;
   }).join('') || '<div style="color:var(--muted);font-size:12.5px">Keine aktuellen Schlagzeilen gefunden.</div>';
   const stand = d.erstellt ? new Date(d.erstellt).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}) : '';
+  // Kurzbeschreibung und Story stehen ausführlicher in der Tiefenanalyse. Ist
+  // eine aktuelle gespeichert, blendet storyKiAbgleich() sie hier aus.
+  const kiText = d.story || d.profil
+    ? `${d.profil ? `<div class="pdetail"><b>Unternehmen:</b> ${esc(d.profil)}</div>` : ''}
+       ${d.story ? `<div class="story-quote">„${esc(d.story)}"</div>` : ''}
+       <div style="font-size:10.5px;color:var(--muted);margin-bottom:10px">KI-generierte Kurzfassung (${esc(d.modell || 'Cloudflare Workers AI')}) aus Yahoo-Daten</div>`
+    : `<div class="pdetail" style="color:var(--muted)">Keine KI-Kurzfassung verfügbar${d.ki_fehler ? ': ' + esc(d.ki_fehler) : d.ki_limit ? ': Tageslimit erreicht' : ''}.</div>`;
   return `
     <div class="pivotcard">
-      <div class="pdetail"><b>Unternehmen:</b> ${esc(d.profil) || '—'}</div>
-      <div class="story-quote">${d.story ? '„'+esc(d.story)+'"' : '—'}</div>
+      <div id="story-ki">${kiText}</div>
+      <div id="story-ki-ersatz" class="pdetail" style="display:none">🔬 Beschreibung und Einordnung stehen in der <a href="#acc-tief" onclick="springeZu('acc-tief');return false">Tiefenanalyse</a>.</div>
       <div class="kennz">${kennz.map(([l,v])=>`<div><b>${v}</b>${l}</div>`).join('')}</div>
     </div>
     <div class="pivotcard">
@@ -3342,7 +3349,7 @@ function renderStory(d){
       ${newsHtml}
     </div>
     <div style="font-size:10.5px;color:var(--muted);margin-top:2px">
-      KI-generierte Zusammenfassung (Llama 3.1 8B über Cloudflare Workers AI, Yahoo-Finance-Daten) · rein informativ, keine Anlageberatung,
+      Kennzahlen und Schlagzeilen von Yahoo Finance · rein informativ, keine Anlageberatung,
       keine Kauf-/Verkaufsempfehlung · Stand ${stand} Uhr
     </div>`;
 }
@@ -3486,9 +3493,11 @@ async function ladeStory(ticker, yahooSymbol, name){
     const d = await r.json();
     if(!r.ok || d.error) throw new Error(d.error || ('HTTP '+r.status));
     el.innerHTML = renderStory(d);
+    storyKiAbgleich();
     zeigeFirmenLinks(d.fundamentals, name || ticker);
+    // Der alte Worker schrieb Fehler in d.story, deshalb auch darauf prüfen.
     const story = d.story && !/fehlgeschlagen/i.test(d.story) ? ersteSaetze(d.story, 220) : '';
-    setzeKpStory(story, story ? 'KI-Zusammenfassung (Llama 3.1 8B) aus Yahoo-Daten' : 'keine KI-Zusammenfassung verfügbar', 1);
+    setzeKpStory(story, story ? 'KI-Zusammenfassung aus Yahoo-Daten' : 'keine KI-Zusammenfassung verfügbar', 1);
     setCode33(d.fundamentals && d.fundamentals.code33);
     setFundDeep(d.fundamentals);
     skFundamental(d.fundamentals);
@@ -3661,7 +3670,9 @@ async function ladeTiefenanalyse(opts){
     wrap.innerHTML = d.analyse ? renderTiefenanalyse(d.analyse) : tiefLeer();
     setzeTiefPill(d.analyse);
     // Hoechstens eine Woche alt, sonst bleibt die Story-Zeile beim Tageslauf/Yahoo.
-    if(d.analyse && d.analyse.kurzfazit && (Date.now() - Date.parse(d.analyse.tag)) < 8*86400000)
+    TIEF.aktuell = !!(d.analyse && d.analyse.kurzfazit && (Date.now() - Date.parse(d.analyse.tag)) < 8*86400000);
+    storyKiAbgleich();
+    if(TIEF.aktuell)
       setzeKpStory(d.analyse.kurzfazit, `Tiefenanalyse vom ${tagKurz(d.analyse.tag)} · KI-Zusammenfassung`, 3);
   }catch(e){
     if(TIEF.symbol !== symbol) return;
@@ -3669,6 +3680,12 @@ async function ladeTiefenanalyse(opts){
       ${opts.erstellen ? 'Tiefenanalyse gerade nicht möglich' : 'Gespeicherte Analyse gerade nicht abrufbar'}: ${esc((e && e.message) || e)}
     </div></div>${tiefKnopf(opts.erstellen ? '🔄 Erneut versuchen' : '🔬 Tiefenanalyse erstellen', {erstellen: true, erzwingen: !!opts.erzwingen})}`;
   }
+}
+function storyKiAbgleich(){
+  const ki = document.getElementById('story-ki'), ersatz = document.getElementById('story-ki-ersatz');
+  if(!ki || !ersatz) return;
+  ki.style.display = TIEF.aktuell ? 'none' : '';
+  ersatz.style.display = TIEF.aktuell ? '' : 'none';
 }
 function tiefLeer(){
   return `<div class="pivotcard"><div class="pdetail">Für diesen Wert ist noch keine Tiefenanalyse gespeichert.</div>
@@ -3727,7 +3744,8 @@ function renderTiefenanalyse(a){
   if(q.mehrjahr) quellen.push(q.mehrjahr.quelle==='sec' && q.mehrjahr.sec_url ? tiefLink(q.mehrjahr.sec_url, 'Mehrjahreszahlen: Jahresberichte bei der SEC') : 'Mehrjahreszahlen: Yahoo Finance, vier Geschäftsjahre');
   if(q.sec && q.sec.jahresbericht) quellen.push(tiefLink(q.sec.jahresbericht.url, `Jahresbericht (${q.sec.jahresbericht.form}) vom ${tagKurz(q.sec.jahresbericht.filingDate)}`));
   if(q.sec && q.sec.quartalsbericht) quellen.push(tiefLink(q.sec.quartalsbericht.url, `Quartalsbericht (10-Q) vom ${tagKurz(q.sec.quartalsbericht.filingDate)}`));
-  (q.schlagzeilen||[]).forEach(s => quellen.push(`${tiefLink(s.url, s.titel)}<span style="color:var(--muted);font-size:11px"> · ${esc(s.quelle||'')}${s.datum?' · '+esc(s.datum):''}</span>`));
+  const zeilen = (q.schlagzeilen||[]).map(s => `<li>${tiefLink(s.url, s.titel)}<span style="color:var(--muted);font-size:11px"> · ${esc(s.quelle||'')}${s.datum?' · '+esc(s.datum):''}</span></li>`);
+  const schlagzeilen = zeilen.length ? `<details style="margin-top:8px;font-size:12.5px"><summary style="cursor:pointer">📰 ${zeilen.length} Schlagzeilen zum Analysezeitpunkt</summary><ul class="ta-liste">${zeilen.join('')}</ul></details>` : '';
   const kat = q.katalysator;
   const katText = kat && kat.klasse ? `<div class="pdetail" style="font-size:12.5px"><b>⚡ Katalysator (${esc(KAT_KLASSE_LABEL[kat.klasse]||kat.klasse)}, ${kat.herkunft==='tageslauf'?'aus dem Tageslauf':'Websuche'}):</b> ${esc(kat.text)||'—'}${(kat.quellen||[]).filter(nurHttps).length?` <span style="color:var(--muted)">Quellen: ${kat.quellen.filter(nurHttps).map(u=>tiefLink(u, katHostname(u))).join(' · ')}</span>`:''}</div>` : '';
   const heute = a.tag === heuteBerlin();
@@ -3749,7 +3767,7 @@ function renderTiefenanalyse(a){
     <div class="fgrid">${(a.canslim||[]).map(c => canslimCard({buchstabe: c.buchstabe, label: CANSLIM_LABELS[c.buchstabe]||'', score: c.note, begruendung: c.begruendung})).join('')}</div>
     ${tiefBusinessQuant(q.business_quant)}
     <div class="subhead" style="margin-top:18px">🔗 Quellen dieser Analyse</div>
-    <div class="pivotcard">${katText}${quellen.length ? `<ul class="ta-liste">${quellen.map(x=>`<li>${x}</li>`).join('')}</ul>` : '<div class="pdetail" style="color:var(--muted)">Keine Quellen gespeichert.</div>'}</div>
+    <div class="pivotcard">${katText}${quellen.length ? `<ul class="ta-liste">${quellen.map(x=>`<li>${x}</li>`).join('')}</ul>` : schlagzeilen ? '' : '<div class="pdetail" style="color:var(--muted)">Keine Quellen gespeichert.</div>'}${schlagzeilen}</div>
     <div style="font-size:10.5px;color:var(--muted);margin-top:4px">
       KI-Bericht (${esc(a.modell||'')} über Cloudflare Workers AI) vom ${tagKurz(a.tag)}, ${a.erstellt ? new Date(a.erstellt).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+' Uhr' : ''}${a.neuronen?` · ${a.neuronen} von 10.000 kostenlosen Neuronen am Tag`:''} · rein informativ, keine Anlageberatung, keine Kauf-/Verkaufsempfehlung
     </div>
