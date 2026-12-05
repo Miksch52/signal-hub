@@ -48,6 +48,8 @@
   .eyebrow{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--primary);margin-bottom:4px}
   .hero-tick{font-size:32px;font-weight:800;letter-spacing:.3px}
   .hero-name{font-size:14px;color:var(--muted);margin-top:2px}
+  .hero-web a{display:inline-block;margin-left:10px;color:var(--primary);font-weight:600;text-decoration:none}
+  .hero-web a:hover{text-decoration:underline}
   .hero-px{font-size:14px;margin-top:6px}
   .hero-badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
   .scoregauge{text-align:center;min-width:90px}
@@ -748,7 +750,7 @@ function renderDirekt(t){
       <div class="hero-id">
         <div class="eyebrow">Direktanalyse${t.exchange?' · '+esc(t.exchange):''}</div>
         <div class="hero-tick">${esc(t.ticker)} ${flagge(t.markt)}</div>
-        <div class="hero-name">${esc(t.name||'')}</div>
+        <div class="hero-name">${esc(t.name||'')}<span class="hero-web" id="hero-web"></span></div>
         <div class="hero-px">${t.preis} ${esc(t.currency||'')}</div>
         <div class="hero-badges"><span class="badge" style="background:var(--teal-dim);color:var(--primary);border-color:rgba(31,110,102,.35)" title="Kein aktueller Signal-Hub-Kandidat - Live-Kursabruf statt Scan-Ergebnis.">🔎 Direktanalyse</span></div>
       </div>
@@ -3127,7 +3129,7 @@ function render(sig, piv, pa, regime){
       <div class="hero-id">
         <div class="eyebrow">Setup-Analyse${t.exchange?' · '+t.exchange:''}</div>
         <div class="hero-tick">${t.ticker} ${flagge(t.markt)}</div>
-        <div class="hero-name">${t.name||''} ${t.exchange?'· '+t.exchange:''}</div>
+        <div class="hero-name">${t.name||''} ${t.exchange?'· '+t.exchange:''}<span class="hero-web" id="hero-web"></span></div>
         <div class="hero-px">${t.preis} ${t.currency||''} ${t.sektor?'· '+t.sektor+(t.branche?' / '+t.branche:''):''}</div>
         <div class="hero-badges">${badges}</div>
       </div>
@@ -3454,6 +3456,26 @@ async function ladeMehrjahr(symbol, name){
   }
 }
 
+// Links fuer die eigene Recherche neben dem Firmennamen: Homepage und
+// Investor Relations kommen aus Yahoo assetProfile (ueber /story). Kennt Yahoo
+// keine IR-Adresse, fuehrt der zweite Link auf eine Websuche. Fremde URLs nur
+// als http(s) uebernehmen.
+function zeigeFirmenLinks(fund, firma){
+  const ziel = document.getElementById('hero-web');
+  if(!ziel) return;
+  const webUrl = u => {
+    try{ const x = new URL(u); return /^https?:$/.test(x.protocol) ? x : null; }catch(e){ return null; }
+  };
+  const link = (url, text) =>
+    `<a href="${esc(url.href).replace(/"/g,'&quot;')}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>`;
+  const home = webUrl(fund && fund.website);
+  const ir = webUrl(fund && fund.irWebsite);
+  const suche = new URL('https://duckduckgo.com/');
+  suche.searchParams.set('q', firma + ' investor relations');
+  ziel.innerHTML = (home ? link(home, '🌐 ' + home.hostname.replace(/^www\./,'')) : '')
+    + (ir ? link(ir, 'Investor Relations ↗') : link(suche, '🔎 Investor Relations suchen'));
+}
+
 async function ladeStory(ticker, yahooSymbol, name){
   const el = document.getElementById('storyblock');
   if(!el || !ticker) return;
@@ -3464,6 +3486,7 @@ async function ladeStory(ticker, yahooSymbol, name){
     const d = await r.json();
     if(!r.ok || d.error) throw new Error(d.error || ('HTTP '+r.status));
     el.innerHTML = renderStory(d);
+    zeigeFirmenLinks(d.fundamentals, name || ticker);
     const story = d.story && !/fehlgeschlagen/i.test(d.story) ? ersteSaetze(d.story, 220) : '';
     setzeKpStory(story, story ? 'KI-Zusammenfassung (Llama 3.1 8B) aus Yahoo-Daten' : 'keine KI-Zusammenfassung verfügbar', 1);
     setCode33(d.fundamentals && d.fundamentals.code33);
@@ -3476,6 +3499,7 @@ async function ladeStory(ticker, yahooSymbol, name){
       Fundamentalanalyse gerade nicht verfügbar (${esc((e && e.message) || e)}).
       <a href="https://finance.yahoo.com/quote/${encodeURIComponent(yahooSymbol || ticker)}" target="_blank" rel="noopener">Direkt bei Yahoo Finance nachsehen →</a>
     </div></div>`;
+    zeigeFirmenLinks(null, name || ticker);
     setzeKpStory('', 'Story gerade nicht verfügbar', 1);
     setCode33(null);
     setFundDeep(null);
