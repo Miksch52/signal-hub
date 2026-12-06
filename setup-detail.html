@@ -34,7 +34,7 @@
   header h1{font-size:17px;margin:0;font-weight:700;flex:1;min-width:120px}
   header .stand{font-size:11px;color:var(--muted2)}
   header input[type=search]{background:var(--bg2);border:1px solid var(--line);border-radius:8px;
-    padding:6px 10px;font-size:13px;color:var(--txt);width:150px;min-height:44px}
+    padding:6px 10px;font-size:13px;color:var(--txt);width:230px;max-width:60vw;min-height:44px}
   header input[type=search]:focus{outline:2px solid var(--primary);outline-offset:1px}
 
   main{padding:18px 20px 60px;max-width:980px;margin:0 auto}
@@ -401,6 +401,46 @@
   .qtable .mj-d{display:block;font-size:10.5px;color:var(--muted)}
   .qtable .mj-d.qpos{color:var(--ok)} .qtable .mj-d.qneg{color:var(--bad)}
 
+  /* Tabellen kompakt (seit 2026-12-06): Breite nach Inhalt statt ueber die
+     ganze Karte, Zebrastreifen, fette Kopfzeile - keine Luecken zwischen
+     Bezeichnung und Zahl. Trifft Quartals-, Mehrjahres- und Insider-Tabellen. */
+  .qtable{width:auto;min-width:min(100%,340px);font-variant-numeric:tabular-nums}
+  .qtable thead th{background:var(--line2);border-bottom:2px solid var(--line)}
+  .qtable tbody tr:nth-child(even){background:rgba(31,110,102,.045)}
+  .qtable th,.qtable td{padding:6px 14px}
+  .qtable td:first-child{font-weight:600;color:var(--txt)}
+  .qtable .mj-d{font-size:10.5px;margin-top:1px}
+  /* Kriterien-Ampelliste (Buffett/Munger/Graham) */
+  .krit-kopf{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;margin-bottom:8px}
+  .krit-kopf .dot{margin-left:6px}
+  .krit-hint{margin-left:auto;font-size:10.5px;font-weight:400;color:var(--muted2)}
+  .krit-liste{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+  .krit-z{display:grid;grid-template-columns:14px minmax(150px,1.3fr) 70px 2fr;gap:10px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line);border-left:4px solid transparent}
+  .krit-z:last-child{border-bottom:0}
+  .krit-z.k-gruen{border-left-color:var(--ok);background:rgba(46,139,87,.06)}
+  .krit-z.k-gelb{border-left-color:var(--warn);background:rgba(192,138,46,.07)}
+  .krit-z.k-rot{border-left-color:var(--bad);background:rgba(178,58,46,.07)}
+  .krit-l{font-size:12.5px;font-weight:600}
+  .krit-w{font-size:13px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+  .krit-z.k-gruen .krit-w{color:var(--ok)} .krit-z.k-gelb .krit-w{color:var(--warn)} .krit-z.k-rot .krit-w{color:var(--bad)}
+  .krit-s{font-size:11px;color:var(--muted)}
+  @media(max-width:640px){.krit-z{grid-template-columns:14px 1fr auto}.krit-s{grid-column:2/4}}
+  /* Quellen eingeklappt */
+  .quellen-zu{margin-top:10px;font-size:12.5px}
+  .quellen-zu>summary{cursor:pointer;color:var(--muted);font-weight:600;padding:6px 0}
+  /* Firmensuche */
+  .suchwrap{position:relative;display:inline-block}
+  .suchliste{position:absolute;right:0;top:calc(100% + 4px);z-index:40;min-width:320px;max-width:92vw;max-height:60vh;overflow:auto;
+    background:var(--bg2);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(27,36,29,.14);display:none}
+  .suchliste.auf{display:block}
+  .such-z{display:flex;gap:10px;align-items:baseline;padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--line2);font-size:12.5px}
+  .such-z:last-child{border-bottom:0}
+  .such-z:hover,.such-z.akt{background:var(--teal-dim)}
+  .such-t{font-weight:700;min-width:64px;color:var(--primary)}
+  .such-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .such-b{font-size:10.5px;color:var(--muted2);white-space:nowrap}
+  .such-k{padding:10px 12px;font-size:12px;color:var(--muted)}
+
   /* Story-Zitat (seit 2026-08-09): einzige Serif-Stelle der Seite - siehe
      renderStory() im Script, dort in .story-quote gewrappt.
      Alles andere bleibt Sans/Mono, damit der Akzent nicht verwaessert. */
@@ -493,9 +533,12 @@
 <header>
   <a class="back" id="backlink" href="signal-hub.html">← Signal Hub</a>
   <h1 id="headtitle">🎯 Setup-Analyse</h1>
-  <input type="search" id="tickerswitch" placeholder="Ticker wechseln …"
-    title="Anderen Ticker direkt in dieser Ansicht öffnen, ohne die Seite zu verlassen. Auch Ticker außerhalb der aktuellen Kandidatenliste möglich (Direktanalyse mit Live-Kurs statt Scan-Daten)."
-    onkeydown="if(event.key==='Enter') wechsleTicker(this.value)">
+  <span class="suchwrap">
+    <input type="search" id="tickerswitch" placeholder="Firma oder Ticker suchen …" autocomplete="off" autocapitalize="off" spellcheck="false"
+      title="Firmenname oder Ticker eingeben (z. B. „Siemens“ oder „SAP“), Treffer aus der Liste wählen oder Enter drücken. Auch Werte außerhalb der aktuellen Kandidatenliste sind möglich (Direktanalyse mit Live-Kurs statt Scan-Daten)."
+      oninput="suchEingabe(this.value)" onkeydown="suchTaste(event)" onblur="setTimeout(suchZu,180)">
+    <div class="suchliste" id="suchliste"></div>
+  </span>
   <span class="stand" id="stand"></span>
 </header>
 <main>
@@ -767,8 +810,6 @@ function renderDirekt(t){
       <a href="signal-hub.html">→ zum Signal Hub</a>
     </div>
 
-    ${tiefenanalyseBlock()}
-
     <details class="acc" open>
       <summary>🕯️ Chart <span class="acc-sub">Live-Chart</span><span class="chev">▾</span></summary>
       <div class="acc-body">
@@ -783,7 +824,9 @@ function renderDirekt(t){
       </div>
     </details>
 
-    <details class="acc" open>
+    ${tiefenanalyseBlock()}
+
+    <details class="acc">
       <summary>💵 Fundamentalanalyse <span class="acc-sub">CANSLIM/Code 33, Bilanzforensik (Schilit/Graham), Dividende, Innerer Wert, Bewertung, News</span><span class="chev">▾</span></summary>
       <div class="acc-body">
         <div class="fgrid">
@@ -808,7 +851,7 @@ function renderDirekt(t){
         </div>
 
         <div class="subhead">🏛️ Buffett/Munger/Graham-Kennzahlen <span class="sub">Qualität &amp; Sicherheitsmarge, kein Score-Bestandteil</span></div>
-        <div class="fgrid" id="funddeepwrap">
+        <div id="funddeepwrap">
           <div class="fcard fcard-na"><span class="dot d-na"></span><div class="fcard-body">
             <div class="fcard-head"><span class="fcard-lbl">💹 Kennzahlen</span></div>
             <div class="fcard-detail" style="color:var(--muted)">Lädt …</div>
@@ -999,22 +1042,32 @@ function fmtFundDeep(key, v){
     default: return String(v);
   }
 }
-function fcardDeep(key, v){
-  const fi = FUND_DEEP_INFO[key];
-  const ampel = ampelFundDeep(key, v);
-  return `<div class="fcard fcard-${ampel}">${dot(ampel)}<div class="fcard-body">
-    <div class="fcard-head">
-      <span class="fcard-lbl" title="${fi.explain}">${fi.icon} ${fi.label}</span>
-      <span class="fcard-wert">${fmtFundDeep(key, v)}</span>
-    </div>
-    <div class="fcard-gew">nicht Teil des Scores - Buffett/Munger/Graham-orientierte Einordnung</div>
-  </div></div>`;
-}
+const FUND_DEEP_SCHWELLE = {
+  returnOnEquity: 'grün ab 15 % · gelb ab 8 %',
+  profitMargins:  'grün ab 15 % · gelb ab 5 %',
+  debtToEquity:   'grün unter 50 % · gelb unter 150 %',
+  currentRatio:   'grün ab 1,5 · gelb ab 1,0',
+  priceToBook:    'grün unter 3 · gelb unter 6',
+  dividendYield:  'grün ab 2 % · gelb über 0 %',
+  payoutRatio:    'grün bis 60 % · gelb bis 90 %',
+};
+const AMPEL_WORT = {gruen:'erfüllt', gelb:'grenzwertig', rot:'verfehlt', na:'keine Daten'};
 function setFundDeep(fx){
   const el = document.getElementById('funddeepwrap');
   if(!el) return;
   const keys = ['returnOnEquity','profitMargins','debtToEquity','currentRatio','priceToBook','dividendYield','payoutRatio'];
-  el.innerHTML = keys.map(k => fcardDeep(k, fx ? fx[k] : null)).join('');
+  const zeilen = keys.map(k => {
+    const fi = FUND_DEEP_INFO[k], v = fx ? fx[k] : null, a = ampelFundDeep(k, v);
+    return {a, html: `<div class="krit-z k-${a}" title="${fi.explain}">
+      <span class="dot d-${a}"></span>
+      <span class="krit-l">${fi.icon} ${fi.label}</span>
+      <span class="krit-w">${fmtFundDeep(k, v)}</span>
+      <span class="krit-s">${FUND_DEEP_SCHWELLE[k]} · <b>${AMPEL_WORT[a]}</b></span>
+    </div>`};
+  });
+  const n = a => zeilen.filter(z => z.a===a).length;
+  el.innerHTML = `<div class="krit-kopf"><span class="dot d-gruen"></span>${n('gruen')} <span class="dot d-gelb"></span>${n('gelb')} <span class="dot d-rot"></span>${n('rot')}${n('na') ? ` <span class="dot d-na"></span>${n('na')}` : ''}<span class="krit-hint">nicht Teil des Scores · Buffett/Munger/Graham-Einordnung</span></div>
+    <div class="krit-liste">${zeilen.map(z => z.html).join('')}</div>`;
 }
 
 // ─── Dividendenkontinuität (seit 2026-08-16) ───────────────────────────────
@@ -3145,16 +3198,11 @@ function render(sig, piv, pa, regime){
 
     ${keyPointsBlock(t, regime, p, mv, sa)}
 
-    ${dashboardBlock(t, sa)}
-
-    ${minerviniBlock(t, mv)}
-
-    ${tiefenanalyseBlock()}
-
     <!-- Seit 2026-09-28 ist alles unter den Key Points zugeklappt (Nutzer-
          wunsch, zu viel Scrollen am iPhone). Einzige Ausnahme: die
-         Charttechnik bleibt offen (frueherer ausdruecklicher Nutzerwunsch,
-         der Chart ist der Einstiegspunkt der Seite). -->
+         Charttechnik bleibt offen (der Chart ist der Einstiegspunkt der
+         Seite). Seit 2026-12-06 steht sie VOR Momentum/Geldfluss, alle
+         tieferen Analysen folgen darunter, standardmaessig zu. -->
     <details class="acc" id="acc-chart" open>
       <summary>🕯️ Charttechnik <span class="acc-sub">Live-Chart, Pivot-Armed-Detektor, Price-Action</span><span class="chev">▾</span></summary>
       <div class="acc-body">
@@ -3170,6 +3218,12 @@ function render(sig, piv, pa, regime){
         ${paBlock}
       </div>
     </details>
+
+    ${dashboardBlock(t, sa)}
+
+    ${minerviniBlock(t, mv)}
+
+    ${tiefenanalyseBlock()}
 
     <details class="acc" id="acc-krit">
       <summary>📋 Alle Kriterien <span class="acc-sub">jeder Score-Faktor einzeln</span><span class="acc-count">${erfuelltCount}/${qsAmpeln.length} grün</span><span class="chev">▾</span></summary>
@@ -3211,7 +3265,7 @@ function render(sig, piv, pa, regime){
         </div>
 
         <div class="subhead">🏛️ Buffett/Munger/Graham-Kennzahlen <span class="sub">Qualität &amp; Sicherheitsmarge, kein Score-Bestandteil</span></div>
-        <div class="fgrid" id="funddeepwrap">
+        <div id="funddeepwrap">
           <div class="fcard fcard-na"><span class="dot d-na"></span><div class="fcard-body">
             <div class="fcard-head"><span class="fcard-lbl">💹 Kennzahlen</span></div>
             <div class="fcard-detail" style="color:var(--muted)">Lädt …</div>
@@ -3234,7 +3288,9 @@ function render(sig, piv, pa, regime){
       </div>
     </details>
 
-    <h2>🔗 Quellen &amp; weiterführende Links</h2>
+    <details class="acc" id="acc-quellen">
+      <summary>🔗 Quellen &amp; weiterführende Links<span class="chev">▾</span></summary>
+      <div class="acc-body">
     <div class="srcrow">${srcChips || '<span class="chip">keine Quellen-Info</span>'}</div>
     <div class="extlinks">
       <a href="https://finance.yahoo.com/quote/${tvSym}" target="_blank" rel="noopener">💹 Yahoo Finance</a>
@@ -3242,6 +3298,8 @@ function render(sig, piv, pa, regime){
       <a href="../Price-Action-Hub/price-action-hub.html">🕯️ im Price-Action-Hub öffnen</a>
       <a href="../Maick's%20Trading%20System.html?ticker=${tvSym}">🔍 SEPA-Analyse in der Hauptapp</a>
     </div>
+      </div>
+    </details>
 
     <div class="disclaimer">
       Alle Werte stammen aus den zuletzt gelaufenen Screenern (Signal-Hub-Score, Pivot-Armed-Detektor,
@@ -3392,20 +3450,19 @@ function renderQuartalstabelle(serie){
   // Werte des Code 33 ergaenzen"): dieselbe Nettomarge-Zahl, die Code 33 oben
   // fuer die Erfuellungspruefung nutzt (marge_delta_pp/marge_aktuell_pct),
   // hier je Quartal statt nur als Einzelwert des juengsten Quartals.
+  const zelle = (wert, pct) => `<td>${wert}${pct==null ? '' : `<span class="mj-d ${pct>0?'qpos':pct<0?'qneg':''}">${pct>0?'+':''}${pct.toFixed(1)}% QoQ</span>`}</td>`;
   const rows = serie.slice().reverse().map(q => `<tr>
     <td>${fmtQuartalDatum(q.quartal)}</td>
-    <td>${fmtQuartalGeld(q.umsatz)}</td>
-    ${qoqTd(q.umsatz_qoq_pct)}
-    <td>${q.eps!=null ? q.eps.toFixed(2) : '—'}</td>
-    ${qoqTd(q.eps_qoq_pct)}
-    <td>${q.marge_pct!=null ? q.marge_pct.toFixed(1)+'%' : '—'}</td>
+    ${zelle(fmtQuartalGeld(q.umsatz), q.umsatz_qoq_pct)}
+    ${zelle(q.eps!=null ? q.eps.toFixed(2) : '—', q.eps_qoq_pct)}
+    <td class="${q.marge_pct==null?'':q.marge_pct>=15?'qpos':q.marge_pct<0?'qneg':''}">${q.marge_pct!=null ? q.marge_pct.toFixed(1)+'%' : '—'}</td>
   </tr>`).join('');
   return `<div class="pivotcard">
     <div class="qtable-wrap"><table class="qtable">
-      <thead><tr><th>Quartal</th><th>Umsatz</th><th>Δ QoQ</th><th>EPS</th><th>Δ QoQ</th><th>Nettomarge</th></tr></thead>
+      <thead><tr><th>Quartal</th><th>Umsatz</th><th>EPS</th><th>Nettomarge</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
-    <div class="fcard-gew" style="margin-top:8px">nicht Teil des Scores - reine Verlaufsansicht, keine Kauf-/Verkaufsempfehlung</div>
+    <div class="fcard-gew" style="margin-top:8px">Unter jedem Wert die Veränderung zum Vorquartal · nicht Teil des Scores, keine Kauf-/Verkaufsempfehlung</div>
   </div>`;
 }
 function setQuartalstabelle(serie){
@@ -3728,7 +3785,7 @@ function tiefUnternehmen(u){
       ${punkte('📈 Wachstumstreiber', u.treiber)}
       ${punkte('🌬️ Gegenwind', u.gegenwind)}
     </div>
-    <div class="pivotcard"><div class="pdetail"><b>🔗 Quellen der Websuche</b><ul class="ta-liste">${quellen.map(x=>`<li>${tiefLink(x, katHostname(x))}</li>`).join('')}</ul></div></div>
+    <details class="quellen-zu"><summary>🔗 Quellen der Websuche (${quellen.length})</summary><ul class="ta-liste">${quellen.map(x=>`<li>${tiefLink(x, katHostname(x))}</li>`).join('')}</ul></details>
     <div style="font-size:10.5px;color:var(--muted)">Per Websuche (Perplexity) zusammengefasst, mit der Vorgabe, nichts zu erfinden. Fehler sind trotzdem möglich: wichtige Angaben in den Quellen prüfen.</div>`);
 }
 
@@ -3766,8 +3823,7 @@ function renderTiefenanalyse(a){
     <div class="subhead" style="margin-top:18px">🧬 CAN SLIM <span class="sub">O'Neil-Kriterien, je Buchstabe 1–10, KI-Einschätzung aus den Daten</span></div>
     <div class="fgrid">${(a.canslim||[]).map(c => canslimCard({buchstabe: c.buchstabe, label: CANSLIM_LABELS[c.buchstabe]||'', score: c.note, begruendung: c.begruendung})).join('')}</div>
     ${tiefBusinessQuant(q.business_quant)}
-    <div class="subhead" style="margin-top:18px">🔗 Quellen dieser Analyse</div>
-    <div class="pivotcard">${katText}${quellen.length ? `<ul class="ta-liste">${quellen.map(x=>`<li>${x}</li>`).join('')}</ul>` : schlagzeilen ? '' : '<div class="pdetail" style="color:var(--muted)">Keine Quellen gespeichert.</div>'}${schlagzeilen}</div>
+    <details class="quellen-zu" style="margin-top:18px"><summary>🔗 Quellen dieser Analyse${quellen.length ? ` (${quellen.length})` : ''}</summary>${katText}${quellen.length ? `<ul class="ta-liste">${quellen.map(x=>`<li>${x}</li>`).join('')}</ul>` : schlagzeilen ? '' : '<div class="pdetail" style="color:var(--muted)">Keine Quellen gespeichert.</div>'}${schlagzeilen}</details>
     <div style="font-size:10.5px;color:var(--muted);margin-top:4px">
       KI-Bericht (${esc(a.modell||'')} über Cloudflare Workers AI) vom ${tagKurz(a.tag)}, ${a.erstellt ? new Date(a.erstellt).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+' Uhr' : ''}${a.neuronen?` · ${a.neuronen} von 10.000 kostenlosen Neuronen am Tag`:''} · rein informativ, keine Anlageberatung, keine Kauf-/Verkaufsempfehlung
     </div>
@@ -3927,6 +3983,90 @@ async function zeigeTicker(ticker){
   }
   document.getElementById('loading').style.display = 'none';
   document.getElementById('notfound').style.display = '';
+}
+
+// ─── Firmensuche statt nur Ticker (seit 2026-12-06) ──────────────────────
+// Treffer aus den schon geladenen Signal-Hub-Kandidaten (sofort) plus Yahoo-
+// Suche (entprellt, direkt oder ueber den ?url=-Proxy des Workers). Auswahl
+// per Klick, Pfeiltasten oder Enter; ohne Auswahl gilt eine Eingabe ohne
+// Leerzeichen weiter als Ticker.
+let SUCH_TREFFER = [], SUCH_IDX = -1, SUCH_TIMER = null, SUCH_ZAEHLER = 0;
+function suchZu(){ const l = document.getElementById('suchliste'); if(l) l.classList.remove('auf'); SUCH_IDX = -1; }
+function suchZeichne(info){
+  const l = document.getElementById('suchliste');
+  if(!l) return;
+  if(!SUCH_TREFFER.length){
+    l.innerHTML = info ? `<div class="such-k">${esc(info)}</div>` : '';
+    l.classList.toggle('auf', !!info);
+    return;
+  }
+  l.innerHTML = SUCH_TREFFER.map((x,i) => `<div class="such-z${i===SUCH_IDX?' akt':''}" onmousedown="suchWaehle(${i})">
+    <span class="such-t">${esc(x.ticker)}</span><span class="such-n">${esc(x.name||'')}</span><span class="such-b">${esc(x.boerse||'')}</span></div>`).join('')
+    + (info ? `<div class="such-k">${esc(info)}</div>` : '');
+  l.classList.add('auf');
+}
+function suchLokal(q){
+  const liste = (SIGNALS_CACHE && SIGNALS_CACHE.treffer) || [];
+  const k = q.toLowerCase();
+  return liste.filter(t => (t.name||'').toLowerCase().includes(k) || (t.ticker||'').toLowerCase().startsWith(k))
+    .slice(0, 5).map(t => ({ticker: t.yahoo_symbol || t.ticker, name: t.name, boerse: (t.exchange||'') + ' · Kandidat'}));
+}
+async function suchYahoo(q){
+  const ziel = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=8&newsCount=0`;
+  for(const url of [ziel, MTS_PROXY + '?url=' + encodeURIComponent(ziel)]){
+    try{
+      const r = await fetch(url, {signal: AbortSignal.timeout(6000)});
+      if(!r.ok) continue;
+      const d = await r.json();
+      return (d.quotes||[]).filter(x => x.symbol && ['EQUITY','ETF'].includes(x.quoteType))
+        .map(x => ({ticker: x.symbol, name: x.longname || x.shortname || '', boerse: x.exchDisp || x.exchange || ''}));
+    }catch(e){ /* naechste URL */ }
+  }
+  return null;
+}
+function suchEingabe(wert){
+  const q = (wert||'').trim();
+  clearTimeout(SUCH_TIMER);
+  SUCH_IDX = -1;
+  if(q.length < 2){ SUCH_TREFFER = []; suchZeichne(''); return; }
+  SUCH_TREFFER = suchLokal(q);
+  suchZeichne('Suche läuft …');
+  const nr = ++SUCH_ZAEHLER;
+  SUCH_TIMER = setTimeout(async () => {
+    const yh = await suchYahoo(q);
+    if(nr !== SUCH_ZAEHLER) return;
+    const gesehen = new Set(SUCH_TREFFER.map(x => x.ticker.toUpperCase()));
+    if(yh) yh.forEach(x => { if(!gesehen.has(x.ticker.toUpperCase())){ gesehen.add(x.ticker.toUpperCase()); SUCH_TREFFER.push(x); } });
+    suchZeichne(SUCH_TREFFER.length ? '' : (yh ? 'Kein Treffer – anderen Namen oder den Ticker versuchen.' : 'Suche gerade nicht erreichbar – Ticker direkt eingeben und Enter drücken.'));
+  }, 280);
+}
+function suchWaehle(i){
+  const x = SUCH_TREFFER[i];
+  suchZu();
+  if(x) wechsleTicker(x.ticker);
+}
+function suchTaste(e){
+  if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+    if(!SUCH_TREFFER.length) return;
+    e.preventDefault();
+    SUCH_IDX = (SUCH_IDX + (e.key==='ArrowDown'?1:-1) + SUCH_TREFFER.length) % SUCH_TREFFER.length;
+    suchZeichne('');
+  }else if(e.key === 'Escape'){ suchZu();
+  }else if(e.key === 'Enter'){
+    const v = e.target.value.trim();
+    if(SUCH_IDX >= 0){ suchWaehle(SUCH_IDX); return; }
+    // Ohne Auswahl: exakter Ticker-Treffer, sonst bester Namenstreffer, sonst
+    // die Eingabe selbst als Ticker (auch wenn die Suche nicht erreichbar ist).
+    if(!v) return;
+    (async () => {
+      let t = SUCH_TREFFER.slice();
+      if(!t.length) t = suchLokal(v).concat((await suchYahoo(v)) || []);
+      const exakt = t.find(x => x.ticker.toUpperCase() === v.toUpperCase());
+      const wahl = exakt || t[0] || null;
+      suchZu();
+      wechsleTicker(wahl ? wahl.ticker : v);
+    })();
+  }
 }
 function wechsleTicker(neu){
   const t = (neu||'').trim().toUpperCase();
