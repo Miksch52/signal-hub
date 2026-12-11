@@ -268,8 +268,18 @@ jobs:
             echo "::warning::OHLC-Bestand nicht aus R2 geholt - der Upload schreibt heute nur neue Tage."
           fi
 
+      # Kursschatten (seit 2026-12-11, src/kursschatten.py): Speicher nur zum
+      # Vergleichen holen; der Scorer rechnet weiter mit dem eigenen Abruf.
+      # Fehlt der Speicher, entfaellt nur der Vergleich. Ablage bewusst
+      # ausserhalb von data/ (das geht als Artifact und nach _deploy/).
+      - name: Kursspeicher fuer den Schattenvergleich holen
+        run: |
+          mkdir -p "$RUNNER_TEMP/kursspeicher"
+          rclone copy r2:signalhub-magazine/kursspeicher/ "$RUNNER_TEMP/kursspeicher/" --include "*.json.gz" --include "schatten.json" || true
+
       - name: "Pipeline laufen lassen (Cron: nur faellige Slots pushen, manueller Trigger: sofort ohne Push)"
         env:
+          KURSSPEICHER_DIR: ${{ runner.temp }}/kursspeicher
           SIGNALHUB_IMAP_PASSWORD: ${{ secrets.SIGNALHUB_IMAP_PASSWORD }}
           SIGNALHUB_DEPOT_NAMEN: ${{ secrets.SIGNALHUB_DEPOT_NAMEN }}
         run: |
@@ -372,6 +382,8 @@ jobs:
         if: always()
         run: |
           rclone copy data/ohlc-history/ r2:signalhub-magazine/ohlc-history/ --ignore-existing --exclude ".*" --exclude "_*" || true
+          # Kursschatten-Verlauf (nur diese eine Datei, nie die Speicherdateien)
+          [ -f "$RUNNER_TEMP/kursspeicher/schatten.json" ] && rclone copy "$RUNNER_TEMP/kursspeicher/schatten.json" r2:signalhub-magazine/kursspeicher/ || true
           if [ -s data/ohlc-history/.aus_r2_geholt ]; then
             rclone copy data/ohlc-history/ r2:signalhub-magazine/ohlc-history/ --files-from data/ohlc-history/.aus_r2_geholt || true
           fi
