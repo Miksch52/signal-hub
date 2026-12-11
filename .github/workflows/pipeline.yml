@@ -51,6 +51,10 @@ on:
         description: 'Wie ein Cron-Lauf behandeln (nur faellige Push-Slots) - setzt der Worker-Cron'
         type: boolean
         default: false
+      kursspeicher:
+        description: 'Kursspeicher auch ausserhalb des 07:37-Slots aufbauen (Erstbefuellung/Test)'
+        type: boolean
+        default: false
 
 env:
   TZ: Europe/Berlin
@@ -233,7 +237,7 @@ jobs:
       - name: Magazine aus R2 laden
         run: |
           mkdir -p _magazine
-          rclone copy r2:signalhub-magazine/ _magazine/ --exclude "_state/**" --exclude "_test/**" --exclude "_deploy/**" --exclude "_sicherung/**"
+          rclone copy r2:signalhub-magazine/ _magazine/ --exclude "_state/**" --exclude "_test/**" --exclude "_deploy/**" --exclude "_sicherung/**" --exclude "kursspeicher/**"
 
       - name: config.json aus Secret schreiben
         # env-Indirektion statt direkter ${{ }}-Interpolation in den Shell-String:
@@ -602,6 +606,89 @@ jobs:
             Signal-Hub/data/katalysator_backtest.json
             Signal-Hub/data/katalysator_backtest.js
           retention-days: 1
+
+  # Kursspeicher (seit 2026-12-11, src/kursspeicher.py, Schritt 2 des
+  # Kursspeicher-Plans): EIN Tageskurs-Abruf fuer das ganze Universum nach
+  # R2 kursspeicher/ (rollierender 2-Jahres-Cache, kein Archiv). Eigener Job
+  # parallel zu Price-Action-Hub/Rotation und NICHT in den needs des
+  # deploy-Jobs: verzoegert die Morgendaten nicht, ein Fehler hier haelt
+  # nichts auf. Nur im 07:37-Slot (US geschlossen, Europa noch nicht offen
+  # -> alle Bars abgeschlossen) oder per Eingabe kursspeicher=true. Liest in
+  # diesem Schritt noch keine Engine; Umstellung des Scorers erst nach
+  # 5 Handelstagen mit >= 95 % Abdeckung (kursspeicher/status.json).
+  kursspeicher:
+    needs: signal-hub
+    if: needs.signal-hub.outputs.neue_daten == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Faellig? (07:37-Slot oder Eingabe kursspeicher=true)
+        id: faellig
+        run: |
+          STUNDE=$(date +%H)
+          if [ "${{ inputs.kursspeicher }}" = "true" ] || [ "$STUNDE" -lt 10 ]; then
+            echo "ja=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Nicht der 07:37-Slot (jetzt $STUNDE Uhr Berlin) - Kursspeicher uebersprungen."
+          fi
+
+      - name: Kursspeicher-Skript holen (nur src/kursspeicher.py)
+        if: steps.faellig.outputs.ja == 'true'
+        uses: actions/checkout@v4
+        with:
+          path: signal-hub-werkzeug
+          sparse-checkout: src/kursspeicher.py
+          sparse-checkout-cone-mode: false
+
+      - name: Signal-Hub-Ausgabe herunterladen (universum.json, signals.json)
+        if: steps.faellig.outputs.ja == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: signal-hub-data
+          path: data
+
+      - uses: actions/setup-python@v5
+        if: steps.faellig.outputs.ja == 'true'
+        with:
+          python-version: '3.12'
+
+      - name: DNS-Workaround fuer GitHub-Runner (systemd-resolved "server misbehaving")
+        if: steps.faellig.outputs.ja == 'true'
+        run: |
+          sudo rm -f /etc/resolv.conf
+          printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\nnameserver 9.9.9.9\n' \
+            | sudo tee /etc/resolv.conf
+
+      - name: rclone installieren (kein Paketmanager auf Runner noetig)
+        if: steps.faellig.outputs.ja == 'true'
+        run: |
+          curl -fsSL --retry 3 --retry-all-errors --http1.1 -o /tmp/rclone.zip "https://downloads.rclone.org/rclone-current-linux-amd64.zip"
+          unzip -q /tmp/rclone.zip -d /tmp
+          sudo cp /tmp/rclone-*-linux-amd64/rclone /usr/local/bin/rclone
+
+      - name: R2-Remote konfigurieren
+        if: steps.faellig.outputs.ja == 'true'
+        run: |
+          mkdir -p ~/.config/rclone
+          cat > ~/.config/rclone/rclone.conf <<CONF
+          [r2]
+          type = s3
+          provider = Cloudflare
+          access_key_id = ${{ secrets.R2_ACCESS_KEY_ID }}
+          secret_access_key = ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          endpoint = ${{ secrets.R2_ENDPOINT }}
+          acl = private
+          no_check_bucket = true
+          CONF
+
+      - name: Kursspeicher aufbauen und nach R2 schreiben
+        if: steps.faellig.outputs.ja == 'true'
+        run: |
+          python3 -m pip install --quiet certifi
+          mkdir -p ks-alt ks-neu
+          rclone copy r2:signalhub-magazine/kursspeicher/ ks-alt/ || true
+          python3 signal-hub-werkzeug/src/kursspeicher.py --alt ks-alt --neu ks-neu --data data
+          # Nur geschriebene Maerkte (Notbremse) plus status.json - nie loeschen.
+          rclone copy ks-neu/ r2:signalhub-magazine/kursspeicher/
 
   rotation-dashboard:
     needs: signal-hub
