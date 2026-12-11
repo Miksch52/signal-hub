@@ -501,7 +501,8 @@ def kalenderwoche(d, jetzt):
     return f"{j}-KW{w:02d}"
 
 
-def baue_dossier(d, vorwoche=None, jetzt=None, warn_tage=EARNINGS_WARN_TAGE_STANDARD, schlagzeilen=None):
+def baue_dossier(d, vorwoche=None, jetzt=None, warn_tage=EARNINGS_WARN_TAGE_STANDARD, schlagzeilen=None,
+                 im_gespraech=None):
     jetzt = jetzt or datetime.now(timezone.utc)
     kands, n_setups = kandidaten(d, warn_tage)
     return {
@@ -515,6 +516,7 @@ def baue_dossier(d, vorwoche=None, jetzt=None, warn_tage=EARNINGS_WARN_TAGE_STAN
         "system": systemstand(d),
         "termine": termine(d, jetzt),
         "schlagzeilen": schlagzeilen,
+        "im_gespraech": im_gespraech,
         "kandidaten": kands,
         "anzahl_top_setups": n_setups,
         "vergleich": vergleich(kands, vorwoche),
@@ -550,6 +552,10 @@ def push_text(dossier):
     if v:
         zeilen.append(f"Neu: {', '.join(v['neu']) or '–'} · raus: {', '.join(r['ticker'] for r in v['raus']) or '–'}")
     zeilen.append(", ".join(x["ticker"] for x in k) or "keine Top-Setups")
+    import im_gespraech
+    heiss = im_gespraech.im_system(dossier.get("im_gespraech"))
+    if heiss:
+        zeilen.append("🔥 Im Gespräch mit Setup: " + ", ".join(heiss))
     veraltet = [q for q, s in dossier["datenstand"].items() if s["fehlt"] or s["veraltet"]]
     if veraltet:
         zeilen.append("⚠️ Daten alt/fehlend: " + ", ".join(veraltet))
@@ -596,11 +602,14 @@ def main():
         except (OSError, ValueError):
             print(f"Wochen-Dossier: Vorwoche {a.vorwoche} nicht lesbar - ohne Vergleich.")
 
-    news = None
+    news = gespraech = None
     if not a.ohne_netz:
+        import im_gespraech
         import schlagzeilen
         news = schlagzeilen.sammle()
-    dossier = baue_dossier(d, vorwoche, warn_tage=earnings_warn_tage(), schlagzeilen=news)
+        gespraech = im_gespraech.sammle(d)
+    dossier = baue_dossier(d, vorwoche, warn_tage=earnings_warn_tage(), schlagzeilen=news,
+                           im_gespraech=gespraech)
     if vorwoche and vorwoche.get("kw") == dossier["kw"]:
         # Zweiter Lauf in derselben KW: Vergleich gegen sich selbst waere leer
         dossier["vergleich"] = vorwoche.get("vergleich")
