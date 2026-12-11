@@ -112,6 +112,11 @@ jobs:
           rclone copy r2:signalhub-magazine/_deploy/signal-hub/ daten/Signal-Hub/data/ --include "*.json"
           rclone copy r2:signalhub-magazine/_deploy/price-action-hub/ daten/Price-Action-Hub/data/ --include "*.json" || true
           rclone copy r2:signalhub-magazine/_deploy/rotation-dashboard/ daten/Rotation-Dashboard/data/ --include "*.json" || true
+          # Wochenendausgabe (seit 2026-12-11): Wochenbilanz der Indizes aus dem
+          # Kursspeicher. Fehlt er, entfaellt nur diese Rubrik.
+          mkdir -p daten/kursspeicher
+          rclone copy r2:signalhub-magazine/kursspeicher/ daten/kursspeicher/ \
+            --include "index.json.gz" --include "status.json" || true
           ls -la daten/Signal-Hub/data | head
 
       - name: Kalenderwoche des Datenstands bestimmen

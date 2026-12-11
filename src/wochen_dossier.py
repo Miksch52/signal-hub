@@ -36,6 +36,7 @@ Aufruf:
 """
 
 import argparse
+import gzip
 import json
 import os
 import ssl
@@ -65,7 +66,18 @@ EINGABEN = {
     "katalysator": "Signal-Hub/data/top_setups_katalysator.json",
     "priceaction": "Price-Action-Hub/data/priceaction.json",
     "rotation": "Rotation-Dashboard/data/rotation.json",
+    "universum": "Signal-Hub/data/universum.json",
 }
+
+# Wochenendausgabe (seit 2026-12-11): Wochenbilanz der Indizes aus dem
+# Kursspeicher (R2 kursspeicher/, roh = splitbereinigt; Indizes haben keine
+# Dividenden). Fehlt der Speicher, entfaellt nur diese Rubrik.
+KURSSPEICHER_INDEX = "kursspeicher/index.json.gz"
+KURSSPEICHER_STATUS = "kursspeicher/status.json"
+INDEX_NAMEN = {"^GSPC": "S&P 500", "^IXIC": "Nasdaq Composite", "^STOXX": "STOXX Europe 600"}
+VERLAUF_BARS = 65          # ca. 3 Monate fuer die Mini-Kurve
+HOCH_BARS = 252            # 52 Wochen
+SCHWAECHSTE_THEMEN = 3
 
 TT_NAMEN = {
     "stage2_trend": "Stage-2-Trend",
@@ -94,7 +106,18 @@ def lade(basis, rel):
 
 
 def lade_alle(basis):
-    return {k: lade(basis, rel) for k, rel in EINGABEN.items()}
+    d = {k: lade(basis, rel) for k, rel in EINGABEN.items()}
+    d["index_reihen"] = lade_gz(basis, KURSSPEICHER_INDEX)
+    d["kursspeicher_status"] = lade(basis, KURSSPEICHER_STATUS)
+    return d
+
+
+def lade_gz(basis, rel):
+    try:
+        with gzip.open(os.path.join(basis, rel), "rt", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError, EOFError):
+        return None
 
 
 def earnings_warn_tage():
@@ -141,8 +164,10 @@ def marktlage(d):
         }
 
     rot = d.get("rotation") or {}
-    themen = sorted((s for s in rot.get("sectors") or [] if s.get("rs") is not None),
-                    key=lambda s: -s["rs"])[:TOP_THEMEN]
+    alle = sorted((s for s in rot.get("sectors") or [] if s.get("rs") is not None),
+                  key=lambda s: -s["rs"])
+    themen = alle[:TOP_THEMEN]
+    schwach = alle[TOP_THEMEN:][-SCHWAECHSTE_THEMEN:][::-1]
     reg = rot.get("regime") or {}
 
     zaehler = (d.get("pivot") or {}).get("zaehler") or {}
@@ -153,6 +178,12 @@ def marktlage(d):
             "breite": reg.get("breadth"),
             "themen": [{"theme": s.get("theme"), "etf": s.get("etf"), "rs": s.get("rs"),
                         "r1m": _runde(s.get("r1m")), "r3m": _runde(s.get("r3m"))} for s in themen],
+            "schwaechste": [{"theme": s.get("theme"), "etf": s.get("etf"), "rs": s.get("rs"),
+                             "r1m": _runde(s.get("r1m"))} for s in schwach],
+            "trend": reg.get("trend"),
+            "fuehrung": reg.get("leader"),
+            "monat_pct": {k: _runde(reg.get(f"{k}_1m")) for k in ("spy", "qqq", "iwm", "rsp")
+                          if isinstance(reg.get(f"{k}_1m"), (int, float))},
         },
         "pivot_zaehler": {k: v for k, v in zaehler.items() if isinstance(v, (int, float))},
     }
@@ -314,6 +345,83 @@ def kandidaten(d, warn_tage, max_n=MAX_KANDIDATEN):
     return aus, len(setups)
 
 
+def _pct(neu, alt):
+    if not isinstance(neu, (int, float)) or not isinstance(alt, (int, float)) or not alt:
+        return None
+    return round((neu / alt - 1) * 100, 2)
+
+
+def _kw_von(tag):
+    return datetime.fromisoformat(tag).isocalendar()[:2]
+
+
+def wochenbilanz(index_reihen):
+    """Je Index: letzter Schluss, Woche (gegen den letzten Schluss der Vorwoche),
+    4 Wochen (20 Handelstage), Abstand zum 52W-Hoch, Kurve der letzten ~3 Monate."""
+    werte = (index_reihen or {}).get("werte") or {}
+    aus = []
+    for sym, name in INDEX_NAMEN.items():
+        r = werte.get(sym) or {}
+        tage, schluss = r.get("d") or [], r.get("c") or []
+        if not tage or len(tage) != len(schluss):
+            continue
+        letzte_kw = _kw_von(tage[-1])
+        vor = [i for i, t in enumerate(tage) if _kw_von(t) < letzte_kw]
+        hochs = [x for x in (r.get("h") or schluss)[-HOCH_BARS:] if isinstance(x, (int, float))]
+        hoch = max(hochs) if hochs else None
+        aus.append({
+            "symbol": sym, "name": name, "datum": tage[-1], "schluss": schluss[-1],
+            "woche_pct": _pct(schluss[-1], schluss[vor[-1]]) if vor else None,
+            "vier_wochen_pct": _pct(schluss[-1], schluss[-21]) if len(schluss) > 20 else None,
+            "abstand_hoch_pct": _pct(schluss[-1], hoch),
+            "verlauf": schluss[-VERLAUF_BARS:],
+        })
+    return aus
+
+
+def _je_markt(treffer):
+    z = {}
+    for t in treffer or []:
+        m = t.get("markt") or "?"
+        z[m] = z.get(m, 0) + 1
+    return z
+
+
+def trichter(d):
+    """Wie viele Werte bleiben auf jeder Stufe uebrig - je Markt, damit ein
+    Ausfall wie der STOXX-600-Abruf (08.-11.12.2026) sichtbar wird."""
+    u = (d.get("universum") or {}).get("abdeckung") or {}
+    sig = (d.get("signals") or {}).get("treffer") or []
+    piv = (d.get("pivot") or {}).get("treffer") or []
+    top = (d.get("top_setups") or {}).get("setups") or []
+    return [
+        {"stufe": "Universum", "erklaerung": "Werte, die der Trend-Screener jeden Abend prüft",
+         "je_markt": {"USA": (u.get("us") or {}).get("gesamt"), "Europa": (u.get("eu") or {}).get("gesamt")}},
+        {"stufe": "Signal-Hub", "erklaerung": "von mindestens einer Quelle gemeldet und bewertet",
+         "je_markt": _je_markt(sig)},
+        {"stufe": "Pivot-Screener", "erklaerung": "Basis mit Pivot und Stop erkannt",
+         "je_markt": _je_markt(piv)},
+        {"stufe": "Top-Setups", "erklaerung": "Schnittmenge aller Screener",
+         "je_markt": _je_markt(top)},
+    ]
+
+
+def systemstand(d):
+    """Stand der Grundlagen: Universum und Kursspeicher (letzter Lauf)."""
+    u = d.get("universum") or {}
+    status = d.get("kursspeicher_status")
+    letzter = status[-1] if isinstance(status, list) and status else {}
+    return {
+        "universum_stand": u.get("stand"),
+        "kursspeicher": {
+            "lauf": letzter.get("lauf"),
+            "maerkte": {m: {"ist": v.get("ist"), "soll": v.get("soll"),
+                            "abdeckung": v.get("abdeckung"), "neuester_bar": v.get("neuester_bar")}
+                        for m, v in (letzter.get("maerkte") or {}).items() if isinstance(v, dict)},
+        } if letzter else None,
+    }
+
+
 def vergleich(aktuell, vorwoche):
     if not vorwoche:
         return None
@@ -356,8 +464,12 @@ def baue_dossier(d, vorwoche=None, jetzt=None, warn_tage=EARNINGS_WARN_TAGE_STAN
     return {
         "erstellt": jetzt.replace(microsecond=0).isoformat(),
         "kw": kalenderwoche(d, jetzt),
+        "ausgabe": "Wochenendausgabe",
         "hinweis": "Faktenlage aus den MTS-Engines, keine Kauf- oder Verkaufsempfehlung.",
         "marktlage": marktlage(d),
+        "wochenbilanz": wochenbilanz(d.get("index_reihen")),
+        "trichter": trichter(d),
+        "system": systemstand(d),
         "kandidaten": kands,
         "anzahl_top_setups": n_setups,
         "vergleich": vergleich(kands, vorwoche),
@@ -381,8 +493,12 @@ def push_text(dossier):
     maerkte = dossier["marktlage"]["maerkte"]
     ampeln = " · ".join(f"{m} {v.get('ampel') or '?'}" for m, v in maerkte.items())
     k = dossier["kandidaten"]
-    titel = f"📋 Wochen-Dossier {dossier['kw'].split('-')[1]}: {len(k)} Kandidaten"
+    titel = f"📰 Wochenendausgabe {dossier['kw'].split('-')[1]}: {len(k)} Kandidaten"
     zeilen = [f"Ampel: {ampeln}" if ampeln else "Ampel: unbekannt"]
+    bilanz = " · ".join(f"{b['name']} {b['woche_pct']:+.1f} %" for b in dossier.get("wochenbilanz") or []
+                        if isinstance(b.get("woche_pct"), (int, float)))
+    if bilanz:
+        zeilen.append("Woche: " + bilanz)
     if any(v.get("kaufpause") for v in maerkte.values()):
         zeilen.append("⛔ Kaufpause in mindestens einem Markt")
     v = dossier.get("vergleich")

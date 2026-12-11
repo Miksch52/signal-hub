@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>📋 Wochen-Dossier</title>
+<title>📰 Wochenendausgabe</title>
 <style>
   /* ===================================================================
      Design "Tagesordnung" wie setup-detail.html (helle Papier-Basis,
@@ -121,6 +121,40 @@
   .fuss table{border-collapse:collapse;width:100%;margin-top:6px}
   .fuss td{padding:3px 6px 3px 0;border-bottom:1px solid var(--line2)}
   #laden,#leer{padding:56px 12px;text-align:center;color:var(--muted)}
+
+  /* ---- Wochenendausgabe (seit 2026-12-11): Zeitungskopf, Inhaltsleiste,
+     Wochenbilanz, Trichter. Gleiches Design-System wie oben, nur Variablen. */
+  section[id]{scroll-margin-top:72px}
+  .zeitung{text-align:center;padding:18px 6px 14px;border-bottom:3px double var(--line);margin-bottom:12px}
+  .zeitung .dachzeile{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted2)}
+  .zeitung .titel{font-family:Georgia,"Times New Roman",serif;font-size:clamp(30px,7vw,46px);font-weight:700;
+                  letter-spacing:-.01em;margin:4px 0 2px;line-height:1.05}
+  .zeitung .datum{font-size:12.5px;color:var(--muted)}
+  .aufmacher{font-family:Georgia,"Times New Roman",serif;font-size:clamp(20px,4.6vw,26px);font-weight:700;
+             line-height:1.2;margin:2px 0 6px}
+  .unterzeile{font-size:14px;color:var(--muted)}
+  nav.inhalt{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 13px}
+  nav.inhalt a{display:inline-flex;align-items:center;min-height:44px;padding:0 13px;border-radius:22px;
+               border:1px solid var(--line);background:var(--card);color:var(--txt);text-decoration:none;font-size:13px}
+  nav.inhalt a:hover{border-color:var(--primary);color:var(--primary)}
+  .bilanz{display:grid;grid-template-columns:1fr;gap:10px}
+  @media (min-width:640px){ .bilanz{grid-template-columns:repeat(3,1fr)} }
+  .bilanz .idx{border:1px solid var(--line2);border-radius:11px;padding:11px 12px}
+  .bilanz .idx b{display:block;font-size:13px}
+  .bilanz .gross{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.15}
+  .plus{color:var(--ok)} .minus{color:var(--bad)}
+  .bilanz .klein{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .bilanz svg{display:block;width:100%;height:44px;margin-top:6px}
+  table.trichter{width:100%;border-collapse:collapse;font-size:13.5px}
+  table.trichter th{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted2);
+                    text-align:right;padding:0 0 6px 8px;font-weight:700}
+  table.trichter th:first-child{text-align:left;padding-left:0}
+  table.trichter td{padding:7px 0 7px 8px;border-top:1px solid var(--line2);text-align:right;
+                    font-variant-numeric:tabular-nums}
+  table.trichter td:first-child{text-align:left;padding-left:0}
+  table.trichter td small{display:block;color:var(--muted2);font-size:11.5px}
+  .sektoren{display:grid;grid-template-columns:1fr;gap:12px}
+  @media (min-width:640px){ .sektoren{grid-template-columns:1fr 1fr} }
   #leer b{color:var(--txt);display:block;margin-bottom:6px}
 </style>
 </head>
@@ -128,14 +162,14 @@
 <header>
   <a class="back" href="../index.html">🏠 Start</a>
   <a class="back" href="signal-hub.html">← Signal-Hub</a>
-  <h1>📋 Wochen-Dossier</h1>
+  <h1>📰 Wochenendausgabe</h1>
   <span class="kw" id="kw"></span>
 </header>
 
 <main>
-  <div id="laden">Dossier wird geladen …</div>
+  <div id="laden">Wochenendausgabe wird geladen …</div>
   <div id="leer" hidden>
-    <b>Noch kein Dossier vorhanden.</b>
+    <b>Noch keine Wochenendausgabe vorhanden.</b>
     Es entsteht am Wochenende automatisch nach dem ersten erfolgreichen
     Pipeline-Lauf (Samstag früh) und fasst die Kandidaten der neuen Woche zusammen.
   </div>
@@ -172,7 +206,7 @@ function marktlageHtml(d){
   const maerkte = Object.entries(ml.maerkte || {});
   const kaufpause = maerkte.some(([, m]) => m.kaufpause);
 
-  let h = '<section class="karte"><div class="eyebrow">Marktlage</div>';
+  let h = '<section class="karte" id="markt"><div class="eyebrow">Marktlage</div>';
   h += '<div class="chips">' + maerkte.map(([name, m]) =>
         `<span class="chip ${AMPEL_KLASSE[m.ampel] || ''}">${esc(name)}: ${esc(AMPEL_TEXT[m.ampel] || m.ampel || '?')}</span>`
       ).join('') + '</div>';
@@ -186,7 +220,7 @@ function marktlageHtml(d){
   });
 
   const themen = (ml.rotation || {}).themen || [];
-  if(themen.length){
+  if(themen.length && !(ml.rotation || {}).schwaechste){   // aeltere Ausgaben ohne eigene Sektoren-Rubrik
     h += '<div class="block"><b class="titel">Stärkste Themen (Rotation)</b><div class="chips">' +
       themen.map(t => `<span class="chip akzent">${esc(t.theme || t.etf)} · RS ${esc(t.rs)}` +
         (typeof t.r1m === 'number' ? ` · 1M ${pct(t.r1m)}` : '') + '</span>').join('') + '</div>';
@@ -310,12 +344,125 @@ const QUELL_NAMEN = {top_setups:'Top-Setups', signals:'Signal-Hub', pivot:'Pivot
                      katalysator:'Katalysator', priceaction:'Price-Action-Hub', rotation:'Rotation'};
 function datenstandHtml(d){
   const st = d.datenstand || {};
-  let h = '<section class="karte"><div class="eyebrow">Datenstand</div><div class="fuss"><table>';
+  let h = '<section class="karte" id="system"><div class="eyebrow">System-Stand</div><div class="fuss"><table>';
   Object.entries(st).forEach(([k, s]) => {
     const marke = s.fehlt ? '⚠️ fehlt' : (s.veraltet ? '⚠️ veraltet' : '');
     h += `<tr><td>${esc(QUELL_NAMEN[k] || k)}</td><td>${s.fehlt ? '–' : zeitText(s.stand)}</td><td>${marke}</td></tr>`;
   });
-  h += '</table><div class="hinweis">' + esc(d.hinweis || '') + '</div></div></section>';
+  h += '</table>' + systemHtml(d) + '<div class="hinweis">' + esc(d.hinweis || '') + '</div></div></section>';
+  return h;
+}
+
+// ─── Wochenendausgabe: Zeitungskopf, Bilanz, Sektoren, Trichter, System ────
+// Deutsche Schreibweise mit Vorzeichen fuer Veraenderungen (−2,5 %).
+const pz = (x, n = 1) => (typeof x === 'number' && isFinite(x))
+  ? x.toLocaleString('de-DE', {minimumFractionDigits:n, maximumFractionDigits:n, signDisplay:'exceptZero'}) + ' %' : '–';
+const vz = x => (typeof x === 'number' && x !== 0) ? (x > 0 ? 'plus' : 'minus') : '';
+const zahlDe = (x, n = 0) => (typeof x === 'number' && isFinite(x))
+  ? x.toLocaleString('de-DE', {minimumFractionDigits:n, maximumFractionDigits:n}) : '–';
+const KURZ = {'S&P 500':'S&P 500', 'Nasdaq Composite':'Nasdaq', 'STOXX Europe 600':'STOXX 600'};
+
+function datumLang(tag){
+  if(!tag) return '';
+  const d = new Date(String(tag).slice(0, 10) + 'T12:00:00');
+  return isNaN(d) ? esc(tag) : d.toLocaleDateString('de-DE', {weekday:'long', day:'numeric', month:'long', year:'numeric'});
+}
+
+function kopfHtml(d){
+  const maerkte = Object.entries((d.marktlage || {}).maerkte || {});
+  const pause = maerkte.filter(([, m]) => m.kaufpause).map(([n]) => n);
+  const n = (d.kandidaten || []).length;
+  const aufmacher = pause.length
+    ? `Kaufpause: Marktampel ${pause.join(' und ')} steht auf Rot`
+    : (n ? `${n} Kandidat${n === 1 ? '' : 'en'} für die neue Woche` : 'Keine Top-Setups in dieser Woche');
+  const bilanz = (d.wochenbilanz || []).filter(b => typeof b.woche_pct === 'number')
+    .map(b => `${esc(KURZ[b.name] || b.name)} ${pz(b.woche_pct)}`).join(' · ');
+  const tag = (d.wochenbilanz || [])[0]?.datum || d.erstellt;
+  const kw = String(d.kw || '').split('-KW');
+  return '<div class="zeitung"><div class="dachzeile">Maick Trading System</div>' +
+    '<div class="titel">Wochenendausgabe</div>' +
+    `<div class="datum">${kw.length === 2 ? `KW ${esc(kw[1])} · ` : ''}Schlusskurse vom ${datumLang(tag)}</div></div>` +
+    `<section class="karte"><div class="eyebrow">Aufmacher</div><div class="aufmacher">${esc(aufmacher)}</div>` +
+    (bilanz ? `<div class="unterzeile">Die Woche: ${bilanz}</div>` : '') +
+    (pause.length && n ? `<div class="unterzeile">${n} Kandidat${n === 1 ? '' : 'en'} stehen trotzdem auf der Liste, zur Beobachtung.</div>` : '') +
+    '</section>';
+}
+
+function inhaltHtml(d){
+  const teile = [['bilanz', 'Wochenbilanz', (d.wochenbilanz || []).length], ['markt', 'Marktlage', 1],
+    ['sektoren', 'Sektoren', ((d.marktlage || {}).rotation || {}).themen?.length],
+    ['trichter', 'Trichter', (d.trichter || []).length], ['kandidaten', 'Kandidaten', 1], ['system', 'System', 1]];
+  return '<nav class="inhalt" aria-label="Inhalt">' + teile.filter(t => t[2])
+    .map(([id, name]) => `<a href="#${id}">${name}</a>`).join('') + '</nav>';
+}
+
+function kurve(werte){
+  const w = (werte || []).filter(x => typeof x === 'number');
+  if(w.length < 2) return '';
+  const min = Math.min(...w), max = Math.max(...w), span = (max - min) || 1;
+  const pkt = w.map((x, i) => `${(i / (w.length - 1) * 200).toFixed(1)},${(40 - (x - min) / span * 36 - 2).toFixed(1)}`).join(' ');
+  const farbe = w[w.length - 1] >= w[0] ? 'var(--ok)' : 'var(--bad)';
+  return `<svg viewBox="0 0 200 40" preserveAspectRatio="none" role="img" aria-label="Verlauf der letzten drei Monate">` +
+    `<polyline points="${pkt}" fill="none" stroke="${farbe}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+function bilanzHtml(d){
+  const b = d.wochenbilanz || [];
+  if(!b.length) return '';
+  return '<section class="karte" id="bilanz"><div class="eyebrow">Wochenbilanz</div><div class="bilanz">' +
+    b.map(x => '<div class="idx">' +
+      `<b>${esc(x.name)}</b><div class="gross ${vz(x.woche_pct)}">${pz(x.woche_pct)}</div>` +
+      `<div class="klein">Schluss ${zahlDe(x.schluss, 0)}</div>` +
+      `<div class="klein">4 Wochen <span class="${vz(x.vier_wochen_pct)}">${pz(x.vier_wochen_pct)}</span></div>` +
+      `<div class="klein">${typeof x.abstand_hoch_pct === 'number' && x.abstand_hoch_pct < 0
+        ? pz(-x.abstand_hoch_pct).replace('+', '') + ' unter dem 52W-Hoch' : 'am 52W-Hoch'}</div>` + kurve(x.verlauf) + '</div>').join('') +
+    '</div><div class="hinweis">Woche = Schluss gegen den letzten Schluss der Vorwoche. Kurve: rund drei Monate. Quelle: Kursspeicher (Yahoo).</div></section>';
+}
+
+function sektorenHtml(d){
+  const r = (d.marktlage || {}).rotation || {};
+  if(!(r.themen || []).length) return '';
+  const zeile = t => `<tr><td>${esc(t.theme || t.etf)} <small style="color:var(--muted2)">${esc(t.etf || '')}</small></td>` +
+    `<td>RS ${esc(t.rs)}</td><td class="${vz(t.r1m)}">${pz(t.r1m)}</td></tr>`;
+  const tabelle = (titel, liste) => `<div><b class="titel" style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted2);margin-bottom:5px;font-weight:700">${titel}</b>` +
+    `<table class="zahlen">${liste.map(zeile).join('')}</table></div>`;
+  const m = r.monat_pct || {};
+  const MN = {spy:'S&P 500', qqq:'Nasdaq-100', iwm:'Russell 2000', rsp:'S&P gleichgewichtet'};
+  const monat = Object.entries(m).map(([k, v]) => `<span class="chip">${MN[k] || k} 1M <span class="${vz(v)}">${pz(v)}</span></span>`).join('');
+  return '<section class="karte" id="sektoren"><div class="eyebrow">Sektoren und Rotation</div>' +
+    (r.notiz ? `<div class="hinweis" style="margin:0 0 9px">${esc(r.notiz)}</div>` : '') +
+    '<div class="sektoren">' + tabelle('Stärkste Themen', r.themen) +
+    ((r.schwaechste || []).length ? tabelle('Schwächste Themen', r.schwaechste) : '') + '</div>' +
+    (monat ? `<div class="chips" style="margin-top:10px">${monat}</div>` : '') +
+    '<div class="hinweis">RS = Rang 0 bis 99 gegen alle Themen; Veränderung über einen Monat.</div></section>';
+}
+
+function trichterHtml(d){
+  const t = d.trichter || [];
+  if(!t.length) return '';
+  const maerkte = ['USA', 'Europa'];
+  return '<section class="karte" id="trichter"><div class="eyebrow">Der Trichter</div>' +
+    '<table class="trichter"><tr><th>Stufe</th>' + maerkte.map(m => `<th>${m}</th>`).join('') + '</tr>' +
+    t.map(s => `<tr><td>${esc(s.stufe)}<small>${esc(s.erklaerung || '')}</small></td>` +
+      maerkte.map(m => `<td>${zahlDe((s.je_markt || {})[m] ?? 0)}</td>`).join('') + '</tr>').join('') +
+    '</table><div class="hinweis">So viele Werte bleiben auf jeder Stufe übrig. Fällt eine Zahl ' +
+    'plötzlich stark, ist meist ein Abruf ausgefallen, nicht der Markt.</div></section>';
+}
+
+const MARKT_NAMEN = {us:'USA', eu:'Europa', index:'Indizes'};
+function systemHtml(d){
+  const s = d.system || {};
+  const ks = s.kursspeicher;
+  let h = '';
+  if(ks){
+    h += '<div class="block"><b class="titel">Kursspeicher</b><div class="chips">' +
+      Object.entries(ks.maerkte || {}).map(([m, v]) => {
+        const ok = typeof v.abdeckung === 'number' && v.abdeckung >= 0.95;
+        return `<span class="chip ${ok ? 'gruen' : 'gelb'}">${esc(MARKT_NAMEN[m] || m)}: ${zahlDe(v.ist)} von ${zahlDe(v.soll)}` +
+          (v.neuester_bar ? ` · bis ${esc(v.neuester_bar)}` : '') + '</span>';
+      }).join('') + `</div><div class="hinweis">Letzter Lauf ${zeitText(ks.lauf)}</div></div>`;
+  }
+  if(s.universum_stand) h += `<div class="hinweis">Universum (Stammdaten) vom ${zeitText(s.universum_stand)}</div>`;
   return h;
 }
 
@@ -332,14 +479,15 @@ async function ladeDossier(){
   if(!d || !Array.isArray(d.kandidaten)){ $('#leer').hidden = false; return; }
 
   $('#kw').textContent = (d.kw || '') + ' · Stand ' + zeitText(d.erstellt);
-  const kands = d.kandidaten.length
+  const kands = '<section id="kandidaten">' + (d.kandidaten.length
     ? `<div class="kandidaten">${d.kandidaten.map(kandidatHtml).join('')}</div>`
-    : '<section class="karte"><div class="hinweis">Diese Woche hat keine Aktie die ' +
-      'Top-Setup-Schwelle erreicht. Das ist ein Ergebnis, kein Fehler.</div></section>';
+    : '<section class="karte"><div class="eyebrow">Kandidaten</div><div class="hinweis">Diese Woche hat keine Aktie die ' +
+      'Top-Setup-Schwelle erreicht. Das ist ein Ergebnis, kein Fehler.</div></section>') + '</section>';
 
-  $('#inhalt').innerHTML = marktlageHtml(d) + vergleichHtml(d.vergleich) + kands + datenstandHtml(d);
+  $('#inhalt').innerHTML = kopfHtml(d) + inhaltHtml(d) + bilanzHtml(d) + marktlageHtml(d) +
+    sektorenHtml(d) + trichterHtml(d) + vergleichHtml(d.vergleich) + kands + datenstandHtml(d);
   $('#inhalt').hidden = false;
-  document.title = `📋 Wochen-Dossier ${d.kw || ''}`;
+  document.title = `📰 Wochenendausgabe ${String(d.kw || '').replace(/^\d+-/, '')}`;
 }
 ladeDossier();
 </script>

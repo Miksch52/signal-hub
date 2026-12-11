@@ -206,3 +206,86 @@ def test_unzuverlaessiges_bar_counting_und_fehlerstatus():
         {"ticker": "BBB", "muster": {"status": "zu_wenig_daten"}}]
     k = {x["ticker"]: x for x in wd.kandidaten(d, warn_tage=7)[0]}
     assert k["AAA"]["pa_muster"] == [] and k["BBB"]["pa_muster"] == []
+
+
+# ---------------------------------------------------------------- Wochenendausgabe (seit 2026-12-11)
+
+def _reihe(tage, schluss, hoch=None):
+    return {"d": tage, "c": schluss, "h": hoch or schluss}
+
+
+def test_wochenbilanz_gegen_schluss_der_vorwoche():
+    # Mo 07.12. bis Fr 11.12.2026 (KW 50), davor Do/Fr der KW 49
+    tage = ["2026-12-03", "2026-12-04", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"]
+    schluss = [98.0, 100.0, 101.0, 99.0, 98.0, 97.0, 95.0]
+    b = wd.wochenbilanz({"werte": {"^GSPC": _reihe(tage, schluss, [x + 10 for x in schluss])}})
+    assert len(b) == 1 and b[0]["name"] == "S&P 500"
+    assert b[0]["woche_pct"] == -5.0                       # 95 gegen Fr-Schluss 100
+    assert b[0]["datum"] == "2026-12-11"
+    assert b[0]["vier_wochen_pct"] is None                 # zu kurze Reihe
+    assert b[0]["abstand_hoch_pct"] == round((95 / 111 - 1) * 100, 2)
+
+
+def test_wochenbilanz_ohne_kursspeicher_entfaellt_nur_die_rubrik():
+    d = daten([top_setup("AAA")])
+    dossier = wd.baue_dossier(d, jetzt=JETZT)
+    assert dossier["wochenbilanz"] == []
+    assert dossier["system"]["kursspeicher"] is None
+    assert len(dossier["kandidaten"]) == 1
+
+
+def test_wochenbilanz_ueberspringt_kaputte_reihe():
+    kaputt = {"d": ["2026-12-10", "2026-12-11"], "c": [1.0]}
+    assert wd.wochenbilanz({"werte": {"^IXIC": kaputt}}) == []
+
+
+def test_trichter_je_markt_macht_ausfall_sichtbar():
+    d = daten([top_setup("AAA"), top_setup("BBB.DE", markt="Europa")])
+    d["universum"] = {"abdeckung": {"us": {"gesamt": 1504}, "eu": {"gesamt": 111}}}
+    d["signals"]["treffer"] = [{"ticker": "AAA", "markt": "USA"}, {"ticker": "BBB.DE", "markt": "Europa"},
+                               {"ticker": "CCC", "markt": "USA"}]
+    t = {s["stufe"]: s["je_markt"] for s in wd.baue_dossier(d, jetzt=JETZT)["trichter"]}
+    assert t["Universum"] == {"USA": 1504, "Europa": 111}
+    assert t["Signal-Hub"] == {"USA": 2, "Europa": 1}
+    assert t["Top-Setups"] == {"USA": 1, "Europa": 1}
+
+
+def test_systemstand_nimmt_letzten_kursspeicher_lauf():
+    d = daten([])
+    d["kursspeicher_status"] = [
+        {"lauf": "2026-12-10T06:40Z", "maerkte": {"us": {"ist": 1, "soll": 2, "abdeckung": 0.5}}},
+        {"lauf": "2026-12-11T06:40Z", "maerkte": {"us": {"ist": 2, "soll": 2, "abdeckung": 1.0,
+                                                          "neuester_bar": "2026-12-10", "ersetzt": True}}},
+    ]
+    ks = wd.baue_dossier(d, jetzt=JETZT)["system"]["kursspeicher"]
+    assert ks["lauf"] == "2026-12-11T06:40Z"
+    assert ks["maerkte"]["us"] == {"ist": 2, "soll": 2, "abdeckung": 1.0, "neuester_bar": "2026-12-10"}
+
+
+def test_lade_alle_liest_kursspeicher_gz(tmp_path):
+    import gzip
+    (tmp_path / "kursspeicher").mkdir()
+    with gzip.open(tmp_path / "kursspeicher" / "index.json.gz", "wt", encoding="utf-8") as f:
+        json.dump({"werte": {"^STOXX": _reihe(["2026-12-04", "2026-12-11"], [100.0, 102.0])}}, f)
+    d = wd.lade_alle(str(tmp_path))
+    assert d["index_reihen"]["werte"]["^STOXX"]["c"] == [100.0, 102.0]
+    assert d["kursspeicher_status"] is None
+    assert wd.wochenbilanz(d["index_reihen"])[0]["woche_pct"] == 2.0
+
+
+def test_push_nennt_wochenbilanz_und_ausgabe():
+    d = daten([top_setup("AAA")])
+    d["index_reihen"] = {"werte": {"^GSPC": _reihe(["2026-09-11", "2026-09-18"], [100.0, 98.0])}}
+    titel, text = wd.push_text(wd.baue_dossier(d, jetzt=JETZT))
+    assert titel.startswith("📰 Wochenendausgabe KW38")
+    assert "S&P 500 -2.0 %" in text
+
+
+def test_sektoren_staerkste_und_schwaechste_ueberschneiden_sich_nicht():
+    d = daten([])
+    d["rotation"]["sectors"] = [{"etf": f"E{i}", "theme": f"T{i}", "rs": i, "r1m": 0.0} for i in range(7)]
+    r = wd.baue_dossier(d, jetzt=JETZT)["marktlage"]["rotation"]
+    staerkste = {t["etf"] for t in r["themen"]}
+    schwaechste = [t["etf"] for t in r["schwaechste"]]
+    assert not staerkste & set(schwaechste)
+    assert schwaechste == ["E0", "E1"]                      # 7 Themen: 5 stark, Rest schwach, schwaechstes zuerst
