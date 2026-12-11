@@ -233,7 +233,7 @@ jobs:
       - name: Magazine aus R2 laden
         run: |
           mkdir -p _magazine
-          rclone copy r2:signalhub-magazine/ _magazine/ --exclude "_state/**" --exclude "_test/**" --exclude "_deploy/**"
+          rclone copy r2:signalhub-magazine/ _magazine/ --exclude "_state/**" --exclude "_test/**" --exclude "_deploy/**" --exclude "_sicherung/**"
 
       - name: config.json aus Secret schreiben
         # env-Indirektion statt direkter ${{ }}-Interpolation in den Shell-String:
@@ -318,20 +318,29 @@ jobs:
       # "Pipeline laufen lassen"-Schritts selbst) - Price-Action-Hub und
       # Rotation-Dashboard laufen jetzt in eigenen Jobs und koennen diesen
       # Schritt hier gar nicht mehr beeinflussen.
+      # Zustands-Waechter (seit 2026-12-11, src/zustand_waechter.py): jeder
+      # Upload nach _state/ prueft erst gegen den R2-Stand. Ein leeres oder
+      # kaputtes Logbuch (z. B. weil das Holen oben mit "|| true" still
+      # scheiterte) ueberschreibt den gesammelten Bestand NICHT mehr; die
+      # Blockade landet in der Markerdatei, der deploy-Job faerbt den Lauf
+      # am Ende rot - nachdem die Tagesdaten ausgeliefert sind.
       - name: Zustand (state.json, pivot_state.json, Forward-Logbuecher) nach R2 sichern
         if: always()
+        env:
+          ZUSTAND_BLOCKIERT: ${{ runner.temp }}/zustand-waechter/signal-hub.txt
         run: |
-          rclone copy ~/"Library/Application Support/SignalHub/state.json" r2:signalhub-magazine/_state/
-          rclone copy ~/"Library/Application Support/SignalHub/pivot_state.json" r2:signalhub-magazine/_state/ || true
-          rclone copy ~/"Library/Application Support/SignalHub/logbuch.json" r2:signalhub-magazine/_state/ || true
-          rclone copy ~/"Library/Application Support/SignalHub/pivot_logbuch.json" r2:signalhub-magazine/_state/ || true
-          rclone copy ~/"Library/Application Support/SignalHub/pivot_forward_archiv.json" r2:signalhub-magazine/_state/ || true
-          rclone copy ~/"Library/Application Support/SignalHub/pivot_eval_state.json" r2:signalhub-magazine/_state/ || true
-          rclone copy ~/"Library/Application Support/SignalHub/regime_logbuch.json" r2:signalhub-magazine/_state/ || true
-          rclone copy ~/"Library/Application Support/SignalHub/quellen_historie.json" r2:signalhub-magazine/_state/ || true
-          rclone copy ~/"Library/Application Support/SignalHub/quellen_watchdog_state.json" r2:signalhub-magazine/_state/ || true
-          rclone copy ~/"Library/Application Support/SignalHub/institutional_cache.json" r2:signalhub-magazine/_state/ || true
-          rclone copy ~/"Library/Application Support/SignalHub/universum_profil.json" r2:signalhub-magazine/_state/ || true
+          mkdir -p "$(dirname "$ZUSTAND_BLOCKIERT")" && touch "$ZUSTAND_BLOCKIERT"
+          python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/state.json" r2:signalhub-magazine/_state/
+          python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/pivot_state.json" r2:signalhub-magazine/_state/ || true
+          python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/logbuch.json" r2:signalhub-magazine/_state/ || true
+          python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/pivot_logbuch.json" r2:signalhub-magazine/_state/ || true
+          python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/pivot_forward_archiv.json" r2:signalhub-magazine/_state/ || true
+          python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/pivot_eval_state.json" r2:signalhub-magazine/_state/ || true
+          python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/regime_logbuch.json" r2:signalhub-magazine/_state/ || true
+          python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/quellen_historie.json" r2:signalhub-magazine/_state/ || true
+          python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/quellen_watchdog_state.json" r2:signalhub-magazine/_state/ || true
+          python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/institutional_cache.json" r2:signalhub-magazine/_state/ || true
+          python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/universum_profil.json" r2:signalhub-magazine/_state/ || true
 
       # Taeglicher OHLC-Snapshot (seit 2026-08-20, Top-Setups-Roadmap Punkt 4,
       # siehe src/ohlc_history.py): anders als der Yahoo-Tages-Cache oben
@@ -347,6 +356,14 @@ jobs:
       # alten, nicht geholten Tag ersetzte am 11.09. die vollstaendige
       # 2026-07-17.csv durch eine Datei mit einer Zeile. Punkt- und
       # Unterstrich-Dateien (Listen, Korrektur-Protokoll) bleiben lokal.
+      - name: Zustands-Waechter-Ergebnis fuer den deploy-Job bereitstellen
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zustand-waechter-signal-hub
+          path: ${{ runner.temp }}/zustand-waechter
+          retention-days: 1
+
       - name: OHLC-Tagessnapshot nach R2 sichern (persistente Kurshistorie)
         if: always()
         run: |
@@ -403,6 +420,15 @@ jobs:
         with:
           name: signal-hub-data
           path: Signal-Hub/data
+
+      # Zustands-Waechter (seit 2026-12-11): nur diese eine Datei aus dem
+      # signal-hub-Repo, der Job hat sonst keinen Signal-Hub-Code.
+      - name: Zustands-Waechter holen (nur src/zustand_waechter.py)
+        uses: actions/checkout@v4
+        with:
+          path: signal-hub-werkzeug
+          sparse-checkout: src/zustand_waechter.py
+          sparse-checkout-cone-mode: false
 
       - name: Price-Action-Hub auschecken (Geschwister-Ordner, oeffentliches Repo, kein Token noetig)
         uses: actions/checkout@v4
@@ -509,17 +535,28 @@ jobs:
 
       - name: Zustand (top_setups_state.json, hebel_logbuch.json, muster_logbuch.json, katalysator_state.json, katalysator_logbuch.json) nach R2 sichern
         if: always()
+        env:
+          ZUSTAND_BLOCKIERT: ${{ runner.temp }}/zustand-waechter/price-action-hub.txt
         run: |
-          rclone copy ~/"Library/Application Support/PriceActionHub/top_setups_state.json" r2:signalhub-magazine/_state/ || true
-          rclone copy ~/"Library/Application Support/PriceActionHub/hebel_logbuch.json" r2:signalhub-magazine/_state/ || true
-          rclone copy ~/"Library/Application Support/PriceActionHub/muster_logbuch.json" r2:signalhub-magazine/_state/ || true
-          rclone copy ~/"Library/Application Support/PriceActionHub/katalysator_state.json" r2:signalhub-magazine/_state/ || true
-          rclone copy ~/"Library/Application Support/PriceActionHub/katalysator_logbuch.json" r2:signalhub-magazine/_state/ || true
+          mkdir -p "$(dirname "$ZUSTAND_BLOCKIERT")" && touch "$ZUSTAND_BLOCKIERT"
+          python3 signal-hub-werkzeug/src/zustand_waechter.py ~/"Library/Application Support/PriceActionHub/top_setups_state.json" r2:signalhub-magazine/_state/ || true
+          python3 signal-hub-werkzeug/src/zustand_waechter.py ~/"Library/Application Support/PriceActionHub/hebel_logbuch.json" r2:signalhub-magazine/_state/ || true
+          python3 signal-hub-werkzeug/src/zustand_waechter.py ~/"Library/Application Support/PriceActionHub/muster_logbuch.json" r2:signalhub-magazine/_state/ || true
+          python3 signal-hub-werkzeug/src/zustand_waechter.py ~/"Library/Application Support/PriceActionHub/katalysator_state.json" r2:signalhub-magazine/_state/ || true
+          python3 signal-hub-werkzeug/src/zustand_waechter.py ~/"Library/Application Support/PriceActionHub/katalysator_logbuch.json" r2:signalhub-magazine/_state/ || true
           # Aktuellste verfuegbare Ausgabe zurueck nach R2 (Gegenstueck zum
           # Restore oben) - lief die API heute schon frueher, ist das ein
           # No-op-Save desselben Stands, kein Problem.
-          rclone copy Signal-Hub/data/top_setups_katalysator.json r2:signalhub-magazine/_state/ || true
+          python3 signal-hub-werkzeug/src/zustand_waechter.py Signal-Hub/data/top_setups_katalysator.json r2:signalhub-magazine/_state/ || true
           rclone copy Signal-Hub/data/top_setups_katalysator.js r2:signalhub-magazine/_state/ || true
+
+      - name: Zustands-Waechter-Ergebnis fuer den deploy-Job bereitstellen
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zustand-waechter-price-action-hub
+          path: ${{ runner.temp }}/zustand-waechter
+          retention-days: 1
 
       - name: Platzhalter fuer Artifact-Upload sicherstellen (auch ohne faelligen Slot)
         run: mkdir -p Price-Action-Hub/data && touch Price-Action-Hub/data/ARTIFACT_KEEP
@@ -586,6 +623,15 @@ jobs:
           name: signal-hub-magazine-markets360
           path: Signal-Hub/_magazine/markets360
 
+      # Zustands-Waechter (seit 2026-12-11): nur diese eine Datei aus dem
+      # signal-hub-Repo, der Job hat sonst keinen Signal-Hub-Code.
+      - name: Zustands-Waechter holen (nur src/zustand_waechter.py)
+        uses: actions/checkout@v4
+        with:
+          path: signal-hub-werkzeug
+          sparse-checkout: src/zustand_waechter.py
+          sparse-checkout-cone-mode: false
+
       - name: Rotation-Dashboard auschecken (Geschwister-Ordner, oeffentliches Repo, kein Token noetig)
         uses: actions/checkout@v4
         with:
@@ -646,7 +692,19 @@ jobs:
 
       - name: Zustand (rotation_logbuch.json) nach R2 sichern
         if: always()
-        run: rclone copy ~/"Library/Application Support/RotationDashboard/rotation_logbuch.json" r2:signalhub-magazine/_state/ || true
+        env:
+          ZUSTAND_BLOCKIERT: ${{ runner.temp }}/zustand-waechter/rotation-dashboard.txt
+        run: |
+          mkdir -p "$(dirname "$ZUSTAND_BLOCKIERT")" && touch "$ZUSTAND_BLOCKIERT"
+          python3 signal-hub-werkzeug/src/zustand_waechter.py ~/"Library/Application Support/RotationDashboard/rotation_logbuch.json" r2:signalhub-magazine/_state/ || true
+
+      - name: Zustands-Waechter-Ergebnis fuer den deploy-Job bereitstellen
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zustand-waechter-rotation-dashboard
+          path: ${{ runner.temp }}/zustand-waechter
+          retention-days: 1
 
       - name: Platzhalter fuer Artifact-Upload sicherstellen (auch ohne faelligen Slot)
         run: mkdir -p Rotation-Dashboard/data && touch Rotation-Dashboard/data/ARTIFACT_KEEP
@@ -791,7 +849,11 @@ jobs:
 
       - name: Forward-Test-Schnappschuss nach R2 sichern
         if: always()
-        run: rclone copy forward_test_snapshot.json r2:signalhub-magazine/_state/ || true
+        env:
+          ZUSTAND_BLOCKIERT: ${{ github.workspace }}/zustand-waechter/deploy.txt
+        run: |
+          mkdir -p "$(dirname "$ZUSTAND_BLOCKIERT")" && touch "$ZUSTAND_BLOCKIERT"
+          python3 signal-hub-repo/src/zustand_waechter.py forward_test_snapshot.json r2:signalhub-magazine/_state/ || true
 
       # Anti-Spam-Zustand fuer die Token-Ueberwachung (seit 2026-08-23) - gleiches
       # Muster wie pivot_eval_state.json/top_setups_state.json: ohne diesen
@@ -925,3 +987,26 @@ jobs:
           fi
 
           rclone copy "$STATE" r2:signalhub-magazine/_state/ || true
+
+      # Zustands-Waechter (seit 2026-12-11): ganz am Ende, damit eine Blockade
+      # die Tagesdaten nicht aufhaelt. Liegt eine Meldung vor, ist der Lauf
+      # rot (GitHub-Mail) - der R2-Bestand blieb dabei unangetastet; die
+      # Sicherung vom 2026-12-11 liegt unter _sicherung/2026-12-11/.
+      - name: Zustands-Waechter-Ergebnisse der drei Datenjobs herunterladen
+        if: always()
+        uses: actions/download-artifact@v4
+        with:
+          pattern: zustand-waechter-*
+          merge-multiple: true
+          path: zustand-waechter
+
+      - name: "Zustands-Waechter: Blockaden melden"
+        if: always()
+        run: |
+          mkdir -p zustand-waechter
+          if cat zustand-waechter/*.txt 2>/dev/null | grep -q .; then
+            echo "::error title=Zustands-Waechter::Mindestens ein Zustand wurde NICHT nach R2 geschrieben (R2-Bestand geschuetzt):"
+            cat zustand-waechter/*.txt
+            exit 1
+          fi
+          echo "Zustands-Waechter: alle Zustands-Uploads unauffaellig."
