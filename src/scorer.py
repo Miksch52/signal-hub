@@ -2611,6 +2611,10 @@ def score_alle(limit=None):
     halbwert = frische_cfg.get("halbwertszeit_tage", 10)
 
     prefetch_charts_parallel([g["symbol"] for g in rang], cache)
+    # Schattenbetrieb Kursspeicher (seit 2026-12-11): nur Vergleich, die
+    # Bewertung unten rechnet weiter ausschliesslich mit dem eigenen Abruf.
+    import kursschatten
+    kursschatten.schatten_lauf(cache, datetime.now().strftime("%Y-%m-%d"))
 
     ergebnisse = []
     print(f"Bewerte {len(rang)} Ticker ...")
