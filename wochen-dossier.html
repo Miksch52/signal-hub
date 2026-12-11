@@ -184,6 +184,13 @@
   table.gespraech small.plus{color:var(--ok)} table.gespraech small.minus{color:var(--bad)}
   .gespraech-bloecke{display:grid;grid-template-columns:1fr;gap:16px}
   .sektoren{display:grid;grid-template-columns:1fr;gap:12px}
+  /* Druck/PDF (wochenend-mail.yml): ohne Kopfleiste und Inhaltsleiste, Karten nicht zerreissen */
+  @media print{
+    header{position:static}
+    nav.inhalt,header a{display:none}
+    .karte,section{break-inside:avoid}
+    a{color:inherit;text-decoration:none}
+  }
   @media (min-width:640px){ .sektoren{grid-template-columns:1fr 1fr} }
   #leer b{color:var(--txt);display:block;margin-bottom:6px}
 </style>
