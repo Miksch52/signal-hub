@@ -43,6 +43,9 @@ import ssl
 import sys
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+import termin_kalender
 
 HIER = os.path.dirname(os.path.abspath(__file__))       # .../Signal-Hub/src
 PROJEKT = os.path.dirname(HIER)                           # .../Signal-Hub
@@ -78,6 +81,8 @@ INDEX_NAMEN = {"^GSPC": "S&P 500", "^IXIC": "Nasdaq Composite", "^STOXX": "STOXX
 VERLAUF_BARS = 65          # ca. 3 Monate fuer die Mini-Kurve
 HOCH_BARS = 252            # 52 Wochen
 SCHWAECHSTE_THEMEN = 3
+MAX_EARNINGS = 15          # Quartalszahlen der Woche: Kandidaten zuerst, dann Pivot, dann Rest
+BERLIN = ZoneInfo("Europe/Berlin")
 
 TT_NAMEN = {
     "stage2_trend": "Stage-2-Trend",
@@ -422,6 +427,44 @@ def systemstand(d):
     }
 
 
+def handelswoche(d, jetzt):
+    """Montag bis Freitag der Woche NACH dem belegten Datenstand."""
+    dt = parse_zeit((d.get("top_setups") or {}).get("erstellt")) or jetzt
+    tag = dt.astimezone(BERLIN).date()
+    montag = tag + timedelta(days=7 - tag.weekday())
+    return montag, montag + timedelta(days=4)
+
+
+def termine(d, jetzt):
+    """Notenbank-/Konjunkturtermine (feste, gepruefte Jahresliste) und
+    Quartalszahlen der Signal-Hub-Werte in der kommenden Handelswoche."""
+    von, bis = handelswoche(d, jetzt)
+    kand = {s.get("ticker") for s in ((d.get("top_setups") or {}).get("setups") or [])}
+    piv = set(nach_ticker(d.get("pivot")))
+    earnings = []
+    for t in ((d.get("signals") or {}).get("treffer") or []):
+        e = t.get("earnings") or {}
+        if e.get("status") != "termin" or not e.get("datum"):
+            continue
+        try:
+            tag = datetime.fromisoformat(str(e["datum"])[:10]).date()
+        except ValueError:
+            continue
+        if von <= tag <= bis:
+            tk = t.get("ticker")
+            earnings.append({"datum": tag.isoformat(), "ticker": tk, "name": t.get("name"),
+                             "markt": t.get("markt"), "kandidat": tk in kand, "pivot": tk in piv})
+    earnings.sort(key=lambda x: (not x["kandidat"], not x["pivot"], x["datum"], x["ticker"] or ""))
+    return {
+        "von": von.isoformat(), "bis": bis.isoformat(),
+        "kalender": termin_kalender.termine_zwischen(von, bis),
+        "kalender_geprueft": termin_kalender.GEPRUEFT,
+        "kalender_hinweis": termin_kalender.laeuft_aus(bis),
+        "earnings": earnings[:MAX_EARNINGS],
+        "earnings_weitere": max(0, len(earnings) - MAX_EARNINGS),
+    }
+
+
 def vergleich(aktuell, vorwoche):
     if not vorwoche:
         return None
@@ -458,7 +501,7 @@ def kalenderwoche(d, jetzt):
     return f"{j}-KW{w:02d}"
 
 
-def baue_dossier(d, vorwoche=None, jetzt=None, warn_tage=EARNINGS_WARN_TAGE_STANDARD):
+def baue_dossier(d, vorwoche=None, jetzt=None, warn_tage=EARNINGS_WARN_TAGE_STANDARD, schlagzeilen=None):
     jetzt = jetzt or datetime.now(timezone.utc)
     kands, n_setups = kandidaten(d, warn_tage)
     return {
@@ -470,6 +513,8 @@ def baue_dossier(d, vorwoche=None, jetzt=None, warn_tage=EARNINGS_WARN_TAGE_STAN
         "wochenbilanz": wochenbilanz(d.get("index_reihen")),
         "trichter": trichter(d),
         "system": systemstand(d),
+        "termine": termine(d, jetzt),
+        "schlagzeilen": schlagzeilen,
         "kandidaten": kands,
         "anzahl_top_setups": n_setups,
         "vergleich": vergleich(kands, vorwoche),
@@ -536,6 +581,7 @@ def main():
     ap.add_argument("--aus", default=os.path.join(PROJEKT, "data", "wochen_dossier.json"))
     ap.add_argument("--push", action="store_true", help="ntfy-Push senden")
     ap.add_argument("--dry-run", action="store_true", help="nichts schreiben, nur Zusammenfassung")
+    ap.add_argument("--ohne-netz", action="store_true", help="keine Schlagzeilen abrufen")
     a = ap.parse_args()
 
     d = lade_alle(a.basis)
@@ -550,7 +596,11 @@ def main():
         except (OSError, ValueError):
             print(f"Wochen-Dossier: Vorwoche {a.vorwoche} nicht lesbar - ohne Vergleich.")
 
-    dossier = baue_dossier(d, vorwoche, warn_tage=earnings_warn_tage())
+    news = None
+    if not a.ohne_netz:
+        import schlagzeilen
+        news = schlagzeilen.sammle()
+    dossier = baue_dossier(d, vorwoche, warn_tage=earnings_warn_tage(), schlagzeilen=news)
     if vorwoche and vorwoche.get("kw") == dossier["kw"]:
         # Zweiter Lauf in derselben KW: Vergleich gegen sich selbst waere leer
         dossier["vergleich"] = vorwoche.get("vergleich")

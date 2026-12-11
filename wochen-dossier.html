@@ -124,7 +124,7 @@
 
   /* ---- Wochenendausgabe (seit 2026-12-11): Zeitungskopf, Inhaltsleiste,
      Wochenbilanz, Trichter. Gleiches Design-System wie oben, nur Variablen. */
-  section[id]{scroll-margin-top:72px}
+  section[id]{scroll-margin-top:110px}   /* Kopfzeile ist am iPhone zweizeilig */
   .zeitung{text-align:center;padding:18px 6px 14px;border-bottom:3px double var(--line);margin-bottom:12px}
   .zeitung .dachzeile{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted2)}
   .zeitung .titel{font-family:Georgia,"Times New Roman",serif;font-size:clamp(30px,7vw,46px);font-weight:700;
@@ -153,6 +153,23 @@
                     font-variant-numeric:tabular-nums}
   table.trichter td:first-child{text-align:left;padding-left:0}
   table.trichter td small{display:block;color:var(--muted2);font-size:11.5px}
+  .tag{display:grid;grid-template-columns:96px 1fr;gap:4px 12px;padding:9px 0;border-top:1px solid var(--line2)}
+  .tag:first-child{border-top:none}
+  .tag .wt{font-weight:700;font-size:13px}
+  .tag .wt small{display:block;font-weight:400;color:var(--muted2);font-size:11.5px}
+  .tag.ruhig .eintraege{color:var(--muted2);font-style:italic;font-size:13px}
+  .termin{display:grid;grid-template-columns:48px 1fr;gap:8px;font-size:13.5px;padding:2px 0}
+  .termin time{color:var(--muted2);font-variant-numeric:tabular-nums}
+  .termin.wichtig time{color:var(--warn);font-weight:700}
+  .termin small{color:var(--muted2)}
+  .termin a.tk{display:inline-flex;align-items:center;min-height:44px;padding:0 3px;font-weight:600;text-decoration:none}
+  .meldungen{list-style:none;margin:0;padding:0}
+  .meldungen li{border-top:1px solid var(--line2)}
+  .meldungen li:first-child{border-top:none}
+  .meldungen a{display:flex;flex-direction:column;justify-content:center;min-height:44px;padding:6px 0;
+               text-decoration:none;color:var(--txt);font-size:14px;line-height:1.35}
+  .meldungen a:hover{color:var(--primary)}
+  .meldungen small{color:var(--muted2);font-size:11.5px;margin-top:2px}
   .sektoren{display:grid;grid-template-columns:1fr;gap:12px}
   @media (min-width:640px){ .sektoren{grid-template-columns:1fr 1fr} }
   #leer b{color:var(--txt);display:block;margin-bottom:6px}
@@ -390,6 +407,7 @@ function kopfHtml(d){
 
 function inhaltHtml(d){
   const teile = [['bilanz', 'Wochenbilanz', (d.wochenbilanz || []).length], ['markt', 'Marktlage', 1],
+    ['termine', 'Termine', d.termine], ['nachrichten', 'Nachrichten', Object.keys((d.schlagzeilen || {}).themen || {}).length],
     ['sektoren', 'Sektoren', ((d.marktlage || {}).rotation || {}).themen?.length],
     ['trichter', 'Trichter', (d.trichter || []).length], ['kandidaten', 'Kandidaten', 1], ['system', 'System', 1]];
   return '<nav class="inhalt" aria-label="Inhalt">' + teile.filter(t => t[2])
@@ -449,6 +467,60 @@ function trichterHtml(d){
     'plötzlich stark, ist meist ein Abruf ausgefallen, nicht der Markt.</div></section>';
 }
 
+function termineHtml(d){
+  const t = d.termine;
+  if(!t) return '';
+  const tage = [];
+  for(let i = 0; i < 5; i++){
+    const x = new Date(t.von + 'T12:00:00'); x.setDate(x.getDate() + i);
+    tage.push(x.toISOString().slice(0, 10));
+  }
+  const kal = t.kalender || [], ern = t.earnings || [];
+  let h = '<section class="karte" id="termine"><div class="eyebrow">Termine der Woche</div>';
+  if(t.kalender_hinweis) h += `<div class="warnbox">⚠️ ${esc(t.kalender_hinweis)}</div>`;
+  h += tage.map(tag => {
+    const k = kal.filter(x => x.datum === tag), e = ern.filter(x => x.datum === tag);
+    const d0 = new Date(tag + 'T12:00:00');
+    const kopf = `<div class="wt">${d0.toLocaleDateString('de-DE', {weekday:'long'})}` +
+      `<small>${d0.toLocaleDateString('de-DE', {day:'2-digit', month:'2-digit'})}</small></div>`;
+    if(!k.length && !e.length) return `<div class="tag ruhig">${kopf}<div class="eintraege">keine festen Termine</div></div>`;
+    const zeilen = k.map(x => `<div class="termin${x.art === 'notenbank' || /CPI|Arbeitsmarkt/.test(x.titel) ? ' wichtig' : ''}">` +
+        `<time>${esc(x.zeit || '–')}</time><div>${esc(x.titel)} <small>${esc(x.region || '')}` +
+        `${x.hinweis ? ' · ' + esc(x.hinweis) : ''}</small></div></div>`).join('') +
+      (e.length ? `<div class="termin"><time>📊</time><div>Quartalszahlen: ` + e.map(x =>
+        `<a class="tk" href="setup-detail.html?ticker=${encodeURIComponent(x.ticker)}" title="${esc(x.name || '')}">${esc(x.ticker)}</a>` +
+        (x.kandidat ? ' <span class="chip gruen">Kandidat</span>' : x.pivot ? ' <small>(Pivot)</small>' : '')).join(', ') +
+        '</div></div>' : '');
+    return `<div class="tag">${kopf}<div class="eintraege">${zeilen}</div></div>`;
+  }).join('');
+  const quellen = [...new Set(kal.map(x => x.quelle))].map(q => {
+    let host = q; try{ host = new URL(q).hostname.replace(/^www\./, ''); }catch(e){}
+    return `<a href="${esc(q)}" target="_blank" rel="noopener noreferrer">${esc(host)}</a>`;
+  }).join('');
+  h += '<div class="hinweis">Uhrzeiten in deutscher Zeit. Notenbank- und US-Konjunkturtermine aus der ' +
+    `an den offiziellen Seiten geprüften Jahresliste (Stand ${esc(t.kalender_geprueft || '?')}); ` +
+    'Quartalszahlen aus den Signal-Hub-Daten, nicht jeder Termin ist vom Unternehmen bestätigt.' +
+    (t.earnings_weitere ? ` ${esc(t.earnings_weitere)} weitere Berichte ohne Pivot-Setup sind nicht aufgeführt.` : '') + '</div>';
+  if(quellen) h += `<div class="quelle"><span>Quellen:</span>${quellen}</div>`;
+  return h + '</section>';
+}
+
+function nachrichtenHtml(d){
+  const s = d.schlagzeilen;
+  const themen = Object.entries((s || {}).themen || {});
+  if(!themen.length) return '';
+  const zeit = iso => { const x = new Date(iso); return isNaN(x) ? '' :
+    x.toLocaleString('de-DE', {weekday:'short', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}); };
+  return '<section class="karte" id="nachrichten"><div class="eyebrow">Schlagzeilen der Woche</div><div class="sektoren">' +
+    themen.map(([thema, liste]) => `<div><b class="titel" style="display:block;font-size:11px;text-transform:uppercase;` +
+      `letter-spacing:.05em;color:var(--muted2);margin-bottom:2px;font-weight:700">${esc(thema)}</b><ul class="meldungen">` +
+      liste.map(m => `<li><a href="${esc(m.link)}" target="_blank" rel="noopener noreferrer">${esc(m.titel)}` +
+        `<small>${esc(m.quelle)}${m.zeit ? ' · ' + zeit(m.zeit) : ''}</small></a></li>`).join('') + '</ul></div>').join('') +
+    '</div><div class="fremd">Schlagzeilen fremder Redaktionen aus deren RSS-Feeds, nur Titel mit Link; keine eigene Einschätzung.</div>' +
+    ((s.fehlgeschlagen || []).length ? `<div class="hinweis">Nicht erreichbar: ${s.fehlgeschlagen.map(esc).join(', ')}</div>` : '') +
+    '</section>';
+}
+
 const MARKT_NAMEN = {us:'USA', eu:'Europa', index:'Indizes'};
 function systemHtml(d){
   const s = d.system || {};
@@ -485,8 +557,10 @@ async function ladeDossier(){
       'Top-Setup-Schwelle erreicht. Das ist ein Ergebnis, kein Fehler.</div></section>') + '</section>';
 
   $('#inhalt').innerHTML = kopfHtml(d) + inhaltHtml(d) + bilanzHtml(d) + marktlageHtml(d) +
-    sektorenHtml(d) + trichterHtml(d) + vergleichHtml(d.vergleich) + kands + datenstandHtml(d);
+    termineHtml(d) + nachrichtenHtml(d) + sektorenHtml(d) + trichterHtml(d) + vergleichHtml(d.vergleich) + kands + datenstandHtml(d);
   $('#inhalt').hidden = false;
+  // Sprungmarke (#termine usw.) erst nach dem Aufbau anfahren - vorher gibt es das Ziel noch nicht.
+  if(location.hash){ const z = document.getElementById(location.hash.slice(1)); if(z) z.scrollIntoView(); }
   document.title = `📰 Wochenendausgabe ${String(d.kw || '').replace(/^\d+-/, '')}`;
 }
 ladeDossier();
