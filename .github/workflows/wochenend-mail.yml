@@ -1,0 +1,94 @@
+name: Wochenendausgabe per Mail
+
+# Seit 2026-12-11 (src/wochen_mail.py): nach jeder NEUEN Wochenendausgabe eine
+# Mail mit Link und PDF an das eigene Mailkonto (config.json
+# quellen.email.benutzer). Laeuft nach jedem Wochen-Dossier-Lauf; gesendet
+# wird nur, wenn fuer die KW der Ausgabe noch keine Mail-Marke in R2 liegt
+# (wochen-dossier/mail/<KW>.txt) - so kommt je Woche genau eine Mail, auch
+# wenn das Dossier am Wochenende mehrmals angestossen wird. Von Hand mit
+# test=true: sendet die aktuelle Ausgabe mit "[Test]" und setzt keine Marke.
+# Liest nur aus R2, schreibt nur die Marke - nie Dossier oder Historie.
+on:
+  workflow_run:
+    workflows: ["Wochen-Dossier"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      test:
+        description: 'Testmail mit der aktuellen Ausgabe (ohne Marke)'
+        type: boolean
+        default: true
+
+env:
+  TZ: Europe/Berlin
+
+jobs:
+  mail:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repo auschecken
+        uses: actions/checkout@v4
+
+      - name: rclone installieren und R2 einrichten
+        run: |
+          curl -fsSL --retry 3 --retry-all-errors --http1.1 -o /tmp/rclone.zip "https://downloads.rclone.org/rclone-current-linux-amd64.zip"
+          unzip -q /tmp/rclone.zip -d /tmp
+          sudo cp /tmp/rclone-*-linux-amd64/rclone /usr/local/bin/rclone
+          mkdir -p ~/.config/rclone
+          cat > ~/.config/rclone/rclone.conf <<CONF
+          [r2]
+          type = s3
+          provider = Cloudflare
+          access_key_id = ${{ secrets.R2_ACCESS_KEY_ID }}
+          secret_access_key = ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          endpoint = ${{ secrets.R2_ENDPOINT }}
+          acl = private
+          no_check_bucket = true
+          CONF
+
+      - name: Aktuelle Ausgabe holen, schon gemailt?
+        id: gate
+        run: |
+          mkdir -p site/data
+          cp wochen-dossier.html site/
+          rclone copy r2:signalhub-magazine/_deploy/signal-hub/ site/data/ --include "wochen_dossier.*"
+          if [ ! -f site/data/wochen_dossier.json ]; then
+            echo "Keine Ausgabe in R2 - nichts zu senden."; echo "senden=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          KW=$(jq -r .kw site/data/wochen_dossier.json)
+          echo "kw=$KW" >> "$GITHUB_OUTPUT"
+          if [ "${{ inputs.test }}" = "true" ]; then
+            echo "Testmail fuer $KW."; echo "senden=true" >> "$GITHUB_OUTPUT"
+          elif rclone lsf r2:signalhub-magazine/wochen-dossier/mail/ 2>/dev/null | grep -qx "$KW.txt"; then
+            echo "Mail fuer $KW schon gesendet."; echo "senden=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "senden=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: PDF erzeugen (Headless-Chrome)
+        if: steps.gate.outputs.senden == 'true'
+        run: |
+          cd site
+          python3 -m http.server 8099 >/dev/null 2>&1 &
+          sleep 2
+          google-chrome --headless=new --no-sandbox --disable-gpu --no-pdf-header-footer \
+            --virtual-time-budget=15000 --run-all-compositor-stages-before-draw \
+            --print-to-pdf=../ausgabe.pdf "http://localhost:8099/wochen-dossier.html" 2>/dev/null \
+            || echo "::warning title=Wochenend-Mail::PDF nicht erzeugt - Mail geht ohne Anhang."
+          ls -la ../ausgabe.pdf || true
+
+      - name: Mail senden
+        if: steps.gate.outputs.senden == 'true'
+        env:
+          SIGNALHUB_CONFIG_JSON: ${{ secrets.SIGNALHUB_CONFIG_JSON }}
+          MAIL_PASSWORT: ${{ secrets.SIGNALHUB_IMAP_PASSWORD }}
+        run: |
+          python3 src/wochen_mail.py --dossier site/data/wochen_dossier.json --pdf ausgabe.pdf \
+            $([ "${{ inputs.test }}" = "true" ] && echo --test)
+
+      - name: Mail-Marke setzen (nur echte Ausgabe)
+        if: steps.gate.outputs.senden == 'true' && inputs.test != true
+        run: |
+          date -u +%FT%TZ > marke.txt
+          rclone copyto marke.txt "r2:signalhub-magazine/wochen-dossier/mail/${{ steps.gate.outputs.kw }}.txt" --ignore-existing
