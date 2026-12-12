@@ -70,6 +70,7 @@ EINGABEN = {
     "priceaction": "Price-Action-Hub/data/priceaction.json",
     "rotation": "Rotation-Dashboard/data/rotation.json",
     "universum": "Signal-Hub/data/universum.json",
+    "top10": "Signal-Hub/data/top10.json",          # Paket C (seit 2026-12-12)
 }
 
 # Wochenendausgabe (seit 2026-12-11): Wochenbilanz der Indizes aus dem
@@ -575,6 +576,9 @@ def baue_dossier(d, vorwoche=None, jetzt=None, warn_tage=EARNINGS_WARN_TAGE_STAN
         "narrative": narrative,
         "kandidaten": kands,
         "anzahl_top_setups": n_setups,
+        # Top-10-Rangliste (Paket C): unveraendert aus top10.py, reine Anzeige
+        "top10": ({k: (d.get("top10") or {}).get(k) for k in ("erstellt", "geprueft", "bestanden", "regeln", "liste")}
+                  if (d.get("top10") or {}).get("liste") is not None else None),
         "vergleich": vergleich(kands, vorwoche),
         "datenstand": datenstand(d, jetzt),
     }

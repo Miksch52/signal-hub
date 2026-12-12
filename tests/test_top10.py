@@ -1,0 +1,64 @@
+"""Top-10-Rangliste (Paket C, seit 2026-12-12): reine Anzeige."""
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+import top10  # noqa: E402
+
+
+def sig(tk, score=70, tt=8, rs=90, ampel="gruen", **kw):
+    s = {"ticker": tk, "name": tk, "markt": "Europa", "score": score, "rs_rating": rs,
+         "trend_template": {"erfuellt": tt}, "marktampel": {"ampel": ampel},
+         "canslim": {"erfuellt": 4, "bekannt": 5, "kurz": "··NSL·M", "buchstaben": {}},
+         "quellen": {"unabhaengig": ["a"]}, "earnings": {"status": "kein_termin"}}
+    s.update(kw)
+    return s
+
+
+def piv(tk, status="ARMED", dist=2.0, stop=6.0, q=50):
+    return {"ticker": tk, "pivot_status": status, "dist_pct": dist, "stop_pct": stop, "pivot": 10, "stop": 9, "qualitaet": q}
+
+
+def lauf(sigs, pivs, **kw):
+    return top10.rangliste({"treffer": sigs}, {"treffer": pivs}, **kw)
+
+
+def test_pflichtpunkte():
+    e = lauf([sig("OK"), sig("TT", tt=7), sig("RS", rs=79), sig("WEIT"), sig("VERP"), sig("STOP"), sig("WATCH")],
+             [piv("OK"), piv("TT"), piv("RS"), piv("WEIT", dist=8.5), piv("VERP", status="BREAKOUT", dist=5.5),
+              piv("STOP", stop=10.5), piv("WATCH", status="WATCH")])
+    assert [x["ticker"] for x in e["liste"]] == ["OK"]
+    assert e["geprueft"] == 7 and e["bestanden"] == 1
+
+
+def test_grenzen_zaehlen_noch():
+    e = lauf([sig("A"), sig("B")], [piv("A", dist=8.0, stop=10.0), piv("B", status="BREAKOUT", dist=5.0)])
+    assert {x["ticker"] for x in e["liste"]} == {"A", "B"}
+    a = next(x for x in e["liste"] if x["ticker"] == "A")
+    assert a["abstand_pct"] == -8.0 and "Stop 10,0 % (über 8 %)" in a["warnungen"]
+
+
+def test_reihenfolge_score_dann_canslim_und_hoechstens_zehn():
+    sigs = [sig(f"T{i}", score=50 + i) for i in range(12)]
+    sigs.append(sig("GLEICH", score=61, canslim={"erfuellt": 6, "bekannt": 6, "kurz": "x", "buchstaben": {}}))
+    e = lauf(sigs, [piv(s["ticker"]) for s in sigs])
+    t = [x["ticker"] for x in e["liste"]]
+    # GLEICH hat denselben Score wie T11 (61), aber mehr CAN-SLIM-Punkte -> davor
+    assert len(t) == 10 and t[:3] == ["GLEICH", "T11", "T10"]
+
+
+def test_warnungen_statt_ausschluss():
+    e = lauf([sig("X", ampel="rot", im_depot=True, earnings={"status": "termin", "tage": 3})], [piv("X")])
+    w = e["liste"][0]["warnungen"]
+    assert "Zahlen in 3 Tagen" in w and "Marktampel rot – Kaufpause" in w and "schon im Depot" in w
+
+
+def test_top_setup_und_crv_werden_markiert():
+    e = lauf([sig("X")], [piv("X")], crv={"werte": {"X": {"crv": 3.2}}}, top_setups={"setups": [{"ticker": "X"}]})
+    x = e["liste"][0]
+    assert x["top_setup"] and x["crv"] == 3.2 and any("Top-Setups" in g for g in x["gruende"])
+
+
+def test_kein_negatives_null():
+    e = lauf([sig("X")], [piv("X", dist=0.0)])
+    assert str(e["liste"][0]["abstand_pct"]) == "0.0"
