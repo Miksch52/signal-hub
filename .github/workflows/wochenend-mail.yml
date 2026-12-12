@@ -18,6 +18,10 @@ on:
         description: 'Testmail mit der aktuellen Ausgabe (ohne Marke)'
         type: boolean
         default: true
+      nur_pdf:
+        description: 'Ohne Mail: nur das PDF der aktuellen Ausgabe auf Pages bereitstellen (Nachholen, mit test=false)'
+        type: boolean
+        default: false
 
 env:
   TZ: Europe/Berlin
@@ -58,7 +62,9 @@ jobs:
           fi
           KW=$(jq -r .kw site/data/wochen_dossier.json)
           echo "kw=$KW" >> "$GITHUB_OUTPUT"
-          if [ "${{ inputs.test }}" = "true" ]; then
+          if [ "${{ inputs.nur_pdf }}" = "true" ]; then
+            echo "Nur PDF fuer $KW, keine Mail."; echo "senden=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ inputs.test }}" = "true" ]; then
             echo "Testmail fuer $KW."; echo "senden=true" >> "$GITHUB_OUTPUT"
           elif rclone lsf r2:signalhub-magazine/wochen-dossier/mail/ 2>/dev/null | grep -qx "$KW.txt"; then
             echo "Mail fuer $KW schon gesendet."; echo "senden=false" >> "$GITHUB_OUTPUT"
@@ -79,7 +85,7 @@ jobs:
           ls -la ../ausgabe.pdf || true
 
       - name: Mail senden
-        if: steps.gate.outputs.senden == 'true'
+        if: steps.gate.outputs.senden == 'true' && inputs.nur_pdf != true
         env:
           SIGNALHUB_CONFIG_JSON: ${{ secrets.SIGNALHUB_CONFIG_JSON }}
           MAIL_PASSWORT: ${{ secrets.SIGNALHUB_IMAP_PASSWORD }}
@@ -88,7 +94,7 @@ jobs:
             $([ "${{ inputs.test }}" = "true" ] && echo --test)
 
       - name: Mail-Marke setzen (nur echte Ausgabe)
-        if: steps.gate.outputs.senden == 'true' && inputs.test != true
+        if: steps.gate.outputs.senden == 'true' && inputs.test != true && inputs.nur_pdf != true
         run: |
           date -u +%FT%TZ > marke.txt
           rclone copyto marke.txt "r2:signalhub-magazine/wochen-dossier/mail/${{ steps.gate.outputs.kw }}.txt" --ignore-existing
