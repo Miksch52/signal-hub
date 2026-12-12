@@ -289,3 +289,46 @@ def test_sektoren_staerkste_und_schwaechste_ueberschneiden_sich_nicht():
     schwaechste = [t["etf"] for t in r["schwaechste"]]
     assert not staerkste & set(schwaechste)
     assert schwaechste == ["E0", "E1"]                      # 7 Themen: 5 stark, Rest schwach, schwaechstes zuerst
+
+
+# ---------------------------------------------------------------- Bereitschaft (seit 2026-12-12)
+
+def _bereit_daten(lauf, stand):
+    d = daten([top_setup("AAA")])
+    d["kursspeicher_status"] = [{"lauf": lauf, "maerkte": {}}] if lauf else None
+    d["universum"] = {"stand": stand} if stand else None
+    return d
+
+
+def test_bereitschaft_kw50_fall_samstag_nacht_ist_nicht_bereit():
+    # Sa 12.12.2026 00:55 Berlin: Kursspeicher Fr 18:12Z, Verzeichnis Fr 20:57Z
+    jetzt = datetime(2026, 12, 11, 23, 55, tzinfo=timezone.utc)
+    g = wd.bereitschaft(_bereit_daten("2026-12-11T18:12Z", "2026-12-11T20:57:28+00:00"), jetzt)
+    assert len(g) == 2 and "Kursspeicher" in g[0] and "Stammdaten" in g[1]
+
+
+def test_bereitschaft_nach_dem_0737_lauf():
+    jetzt = datetime(2026, 12, 12, 7, 10, tzinfo=timezone.utc)
+    assert wd.bereitschaft(_bereit_daten("2026-12-12T06:50Z", "2026-12-12T06:45:00+00:00"), jetzt) == []
+
+
+def test_bereitschaft_ohne_kursspeicher_nicht_bereit():
+    jetzt = datetime(2026, 12, 13, 7, 10, tzinfo=timezone.utc)   # Sonntag -> letzter Handelstag Fr
+    g = wd.bereitschaft(_bereit_daten(None, "2026-12-12T06:45:00+00:00"), jetzt)
+    assert g == ["Kursspeicher-Lauf fehlt liegt vor dem US-Schluss 2026-12-11"]
+
+
+def test_wochenbilanz_wirft_offenen_us_bar_weg_stoxx_bleibt():
+    tage = ["2026-12-04", "2026-12-10", "2026-12-11"]
+    lauf = datetime(2026, 12, 11, 18, 12, tzinfo=timezone.utc)     # US offen, Europa zu
+    b = {x["symbol"]: x for x in wd.wochenbilanz({"werte": {
+        "^GSPC": _reihe(tage, [100.0, 97.0, 99.0]), "^STOXX": _reihe(tage, [100.0, 97.0, 98.0])}}, lauf)}
+    assert b["^GSPC"]["datum"] == "2026-12-10" and b["^GSPC"]["woche_pct"] == -3.0
+    assert b["^STOXX"]["datum"] == "2026-12-11" and b["^STOXX"]["woche_pct"] == -2.0
+
+
+def test_berichtigung_im_titel():
+    dossier = wd.baue_dossier(daten([top_setup("AAA")]), jetzt=JETZT)
+    dossier["berichtigung"] = "Wochenbilanz mit Freitags-Schlusskursen"
+    titel, text = wd.push_text(dossier)
+    assert titel.startswith("Berichtigt: 📰") and text.startswith("Berichtigung: Wochenbilanz")

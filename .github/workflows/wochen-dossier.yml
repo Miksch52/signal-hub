@@ -35,6 +35,10 @@ on:
         description: 'Auch unter der Woche und trotz vorhandener KW-Datei laufen (Testlauf)'
         type: boolean
         default: false
+      berichtigung:
+        description: 'Nur mit erzwingen: Ausgabe als Berichtigung kennzeichnen (Text fuer Seite/Push/Mail)'
+        type: string
+        default: ''
 
 env:
   TZ: Europe/Berlin
@@ -119,8 +123,29 @@ jobs:
             --include "index.json.gz" --include "status.json" || true
           ls -la daten/Signal-Hub/data | head
 
-      - name: Kalenderwoche des Datenstands bestimmen
+      # Seit 2026-12-12: KW 50 entstand Sa 00:55 nach dem letzten Freitagslauf -
+      # mit Kursspeicher-Stand Fr 19:12 (US-Boerse offen) und einem
+      # Stammdaten-Verzeichnis von vor dem Trend-Screener-Lauf. Deshalb erst,
+      # wenn beide NACH dem US-Schluss des letzten Handelstags erneuert wurden
+      # (in der Praxis der 07:37-Lauf am Samstag). Am Sonntag notfalls trotzdem,
+      # damit eine Woche nie ganz ausfaellt.
+      - name: Grundlagen nach dem US-Schluss erneuert?
         if: steps.tag.outputs.weiter == 'true'
+        id: bereit
+        run: |
+          python3 src/wochen_dossier.py --basis daten --pruefe-bereit | tee bereit.txt
+          if grep -qx "bereit=ja" bereit.txt || [ "${{ inputs.erzwingen }}" = "true" ]; then
+            echo "weiter=true" >> "$GITHUB_OUTPUT"
+          elif [ "$(date +%u)" = "7" ]; then
+            echo "::warning title=Wochen-Dossier::Sonntag und Grundlagen nicht frisch - Ausgabe trotzdem."
+            echo "weiter=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Grundlagen noch nicht frisch - warte auf den naechsten Lauf."
+            echo "weiter=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Kalenderwoche des Datenstands bestimmen
+        if: steps.bereit.outputs.weiter == 'true'
         id: kw
         run: |
           KW=$(python3 -c "
@@ -136,7 +161,7 @@ jobs:
           echo "Datenstand-KW: $KW"
 
       - name: Schon ein Dossier fuer diese KW?
-        if: steps.tag.outputs.weiter == 'true'
+        if: steps.bereit.outputs.weiter == 'true'
         id: gate
         run: |
           KW="${{ steps.kw.outputs.kw }}"
@@ -162,6 +187,7 @@ jobs:
         if: steps.gate.outputs.weiter == 'true'
         env:
           SIGNALHUB_CONFIG_JSON: ${{ secrets.SIGNALHUB_CONFIG_JSON }}
+          BERICHTIGUNG: ${{ inputs.berichtigung }}
         run: |
           # ntfy-Ziel aus derselben config.json wie alle anderen Push-Quellen
           # (gleiches Muster wie der Forward-Test-Waechter im deploy-Job).
@@ -181,6 +207,7 @@ jobs:
             --basis daten \
             --vorwoche wochen_dossier_letzte.json \
             --aus ausgabe/wochen_dossier.json \
+            ${BERICHTIGUNG:+--berichtigung "$BERICHTIGUNG"} \
             --push
 
       # Drei Ziele, absichtlich getrennt:
