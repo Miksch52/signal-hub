@@ -92,3 +92,24 @@ jobs:
         run: |
           date -u +%FT%TZ > marke.txt
           rclone copyto marke.txt "r2:signalhub-magazine/wochen-dossier/mail/${{ steps.gate.outputs.kw }}.txt" --ignore-existing
+
+      # Seit 2026-12-12 (Wunsch des Nutzers): das PDF zusaetzlich in Google
+      # Drive ablegen, Ordner "MTS Wochenendausgabe". Zugang ueber rclone mit
+      # scope=drive.file (sieht nur selbst angelegte Dateien, nicht das
+      # uebrige Drive); Secret RCLONE_GDRIVE_CONF = Ausgabe von
+      # "rclone config show gdrive". Fehlt das Secret, entfaellt nur die
+      # Ablage. Nie ueberschreiben (--ignore-existing); eine Berichtigung
+      # bekommt den Zusatz -berichtigt.
+      - name: PDF in Google Drive ablegen (nur echte Ausgabe)
+        if: steps.gate.outputs.senden == 'true' && inputs.test != true
+        env:
+          GDRIVE_CONF: ${{ secrets.RCLONE_GDRIVE_CONF }}
+        run: |
+          if [ -z "$GDRIVE_CONF" ]; then echo "Secret RCLONE_GDRIVE_CONF fehlt - keine Drive-Ablage."; exit 0; fi
+          if [ ! -s ausgabe.pdf ]; then echo "::warning title=Drive::kein PDF - keine Drive-Ablage."; exit 0; fi
+          printf '\n%s\n' "$GDRIVE_CONF" >> ~/.config/rclone/rclone.conf
+          ZUSATZ=$(jq -r 'if .berichtigung then "-berichtigt" else "" end' site/data/wochen_dossier.json)
+          NAME="Wochenendausgabe-${{ steps.gate.outputs.kw }}${ZUSATZ}.pdf"
+          rclone copyto ausgabe.pdf "gdrive:MTS Wochenendausgabe/$NAME" --ignore-existing \
+            && echo "In Drive abgelegt: MTS Wochenendausgabe/$NAME" \
+            || echo "::warning title=Drive::Ablage in Google Drive fehlgeschlagen - Mail ist trotzdem raus."
