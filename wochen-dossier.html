@@ -70,6 +70,7 @@
   .chip.akzent{background:var(--primary-bg);border-color:transparent;color:var(--primary);font-weight:600}
 
   .hinweis{font-size:12.5px;color:var(--muted);margin-top:8px}
+  .hinweis.warn{background:var(--warn-bg);color:inherit;padding:6px 9px;border-radius:8px}
   .warnbox{margin-top:9px;padding:9px 11px;border-radius:9px;background:var(--warn-bg);
            color:var(--txt);font-size:12.5px;border-left:3px solid var(--warn)}
   .stopbox{margin-top:9px;padding:10px 12px;border-radius:9px;background:var(--bad-bg);
@@ -653,7 +654,10 @@ function narrativeHtml(d){
   return `<div><b class="titel" style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;` +
     `color:var(--muted2);margin-bottom:2px;font-weight:700">Narrative der Woche</b>` +
     `<div class="hinweis" style="margin:0 0 4px">Worüber gesprochen wird: Anteil an den Erwähnungen in Reddit-Börsenforen (orange) ` +
-    `und an ${zahlDe(n.schlagzeilen_gesamt)} Schlagzeilen der Woche (türkis), feste Themenliste</div><ul class="narrative">${li}</ul></div>`;
+    `und an ${zahlDe(n.schlagzeilen_gesamt)} Schlagzeilen der Woche (türkis), feste Themenliste</div><ul class="narrative">${li}</ul>` +
+    ((n.ohne_zuordnung || []).length ? `<div class="hinweis" style="margin-top:4px">Viel diskutiert, aber keinem Thema zugeordnet: ` +
+      n.ohne_zuordnung.map(x => `${tkKnopf(x.ticker)} ${zahlDe(x.erwaehnungen)}`).join(' · ') + ' – vielleicht ein neues Narrativ.</div>' : '') +
+    (n.pflege_hinweis ? `<div class="hinweis warn" style="margin-top:4px">⚠️ ${esc(n.pflege_hinweis)}</div>` : '') + '</div>';
 }
 
 function gespraechHtml(d){

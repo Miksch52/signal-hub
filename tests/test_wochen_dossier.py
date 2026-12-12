@@ -341,6 +341,18 @@ def _seite():
         return f.read()
 
 
+def test_top10_rubrik_ohne_depotbezug():
+    """Die Top-10-Rubrik uebernimmt top10.json - auch dort nie ein Depothinweis."""
+    import top10
+    d = daten([top_setup("AAA", im_depot=True)])
+    sig = {"ticker": "AAA", "name": "A", "score": 70, "rs_rating": 90, "im_depot": True,
+           "trend_template": {"erfuellt": 8}, "marktampel": {"ampel": "gruen"}}
+    pv = {"ticker": "AAA", "pivot_status": "ARMED", "dist_pct": 2.0, "stop_pct": 6.0}
+    d["top10"] = top10.rangliste({"treffer": [sig]}, {"treffer": [pv]})
+    roh = json.dumps(wd.baue_dossier(d), ensure_ascii=False).lower()
+    assert "depot" not in roh and len(wd.baue_dossier(d)["top10"]["liste"]) == 1
+
+
 def test_dossier_enthaelt_nie_private_felder():
     dossier = wd.baue_dossier(daten([top_setup("AAA")]), jetzt=JETZT)
     txt = json.dumps(dossier)

@@ -50,13 +50,22 @@ def test_reihenfolge_score_dann_canslim_und_hoechstens_zehn():
 def test_warnungen_statt_ausschluss():
     e = lauf([sig("X", ampel="rot", im_depot=True, earnings={"status": "termin", "tage": 3})], [piv("X")])
     w = e["liste"][0]["warnungen"]
-    assert "Zahlen in 3 Tagen" in w and "Marktampel rot – Kaufpause" in w and "schon im Depot" in w
+    assert "Zahlen in 3 Tagen" in w and "Marktampel rot – Kaufpause" in w
+    assert not any("Depot" in x for x in w)   # oeffentlich: nie Depotbezug
 
 
 def test_top_setup_und_crv_werden_markiert():
     e = lauf([sig("X")], [piv("X")], crv={"werte": {"X": {"crv": 3.2}}}, top_setups={"setups": [{"ticker": "X"}]})
     x = e["liste"][0]
     assert x["top_setup"] and x["crv"] == 3.2 and any("Top-Setups" in g for g in x["gruende"])
+
+
+def test_nie_depotbezug():
+    """top10.json ist oeffentlich: im_depot darf weder als Feld noch als Text auftauchen."""
+    import json
+    e = lauf([sig("X", im_depot=True)], [piv("X")])
+    roh = json.dumps(e, ensure_ascii=False).lower()
+    assert "depot" not in roh
 
 
 def test_kein_negatives_null():

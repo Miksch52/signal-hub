@@ -103,8 +103,9 @@ def eintrag(sig, pv, crv, top_setup):
         warn.append(f"Marktampel {ampel} – Kaufpause")
     if isinstance(sp, (int, float)) and sp > WARN_STOP:
         warn.append(f"Stop {_z(sp)} % (über 8 %)")
-    if sig.get("im_depot"):
-        warn.append("schon im Depot")
+    # Bewusst KEIN Depot-Hinweis: top10.json liegt oeffentlich auf Pages und in der
+    # Wochenendausgabe ("nie Depotdaten auf oeffentlichen Seiten"). Eigene Positionen
+    # zeigt nur der private Teil im Browser (Test test_top10.py::test_nie_depotbezug).
     gruende = [f"Trend-Template 8/8, RS {sig.get('rs_rating')}",
                f"{pv.get('pivot_status')} {_z(abs(ab))} % {'unter' if ab < 0 else 'über'} dem Pivot, Stop {_z(sp)} %"]
     if cs.get("buchstaben"):

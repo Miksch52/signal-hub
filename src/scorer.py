@@ -36,6 +36,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 import canslim
+import feld_abdeckung
 import institutional_13f
 import ticker_resolver
 
@@ -2894,6 +2895,8 @@ def score_alle(limit=None):
         "status": status,
         "marktregime": regime,
         "politikzyklus": politikzyklus_jahr(),
+        # Feld-Waechter (seit 2026-12-12): Fuellquote wichtiger Felder, siehe feld_abdeckung.py
+        "feld_abdeckung": feld_abdeckung.messen(ergebnisse),
         "treffer": ergebnisse,
     }
     pfade.schreibe_json_atomar(pfade.SIGNALS_JSON, out,
