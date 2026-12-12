@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Top-10-Rangliste (Paket C, seit 2026-12-12) - reine Anzeige.
+
+Beantwortet: "Welche zehn Werte erfuellen heute die Minervini-Pflichtpunkte und
+stehen am aussichtsreichsten an einem Pivot?" Keine neue Gewichtung: die
+Reihenfolge ist der vorhandene Signal-Hub-Score, die Auswahl nur harte
+Minervini-Punkte. Kein Kaufsignal, kein Filter fuer andere Engines; die harte
+Schnittmenge bleibt top_setups.py (Price-Action-Hub).
+
+Pflichtpunkte (alle muessen erfuellt sein):
+  * Trend-Template 8/8
+  * RS-Rating >= 80
+  * Pivot-Setup der Pivot-Engine: ARMED hoechstens 8 % unter dem Pivot,
+    BREAKOUT hoechstens 5 % ueber dem Pivot (sonst verpasst)
+  * Stop hoechstens 10 % unter dem Einstieg (Minervini: 8-10 %)
+Reihenfolge: Score absteigend, bei Gleichstand mehr CAN-SLIM-Punkte, dann
+hoehere Pivot-Qualitaet.
+Warnungen (kein Ausschluss): Quartalszahlen in <= 10 Tagen, Marktampel nicht
+gruen (Kaufpause), Stop ueber 8 %, schon im Depot.
+
+Ergebnis: data/top10.json (+ .js fuer file://). Test: tests/test_top10.py
+"""
+
+import json
+import os
+import sys
+from datetime import datetime, timezone
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+if HIER not in sys.path:
+    sys.path.insert(0, HIER)
+import pfade  # noqa: E402
+
+TOP10_JSON = os.path.join(pfade.DATA, "top10.json")
+TOP10_JS = os.path.join(pfade.DATA, "top10.js")
+ANZAHL = 10
+MIN_TT = 8
+MIN_RS = 80
+MAX_UNTER_PIVOT = 8.0      # ARMED: dist_pct = % unter dem Pivot
+MAX_UEBER_PIVOT = 5.0      # BREAKOUT: dist_pct = % ueber dem Pivot
+MAX_STOP = 10.0
+WARN_STOP = 8.0
+WARN_EARNINGS_TAGE = 10
+
+
+def _z(x, n=1):
+    return f"{x:.{n}f}".replace(".", ",")
+
+
+def _lade(pfad):
+    try:
+        with open(pfad, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def abstand_zum_pivot(pv):
+    """Abstand in % mit Vorzeichen: negativ = unter dem Pivot, positiv = darueber."""
+    d = pv.get("dist_pct")
+    if not isinstance(d, (int, float)):
+        return None
+    ab = -d if pv.get("pivot_status") == "ARMED" else d
+    return ab + 0.0          # -0.0 vermeiden
+
+
+def pruefe(sig, pv):
+    """Liste der verfehlten Pflichtpunkte (leer = bestanden)."""
+    fehlt = []
+    tt = (sig.get("trend_template") or {}).get("erfuellt")
+    if tt != MIN_TT:
+        fehlt.append(f"Trend-Template {tt if tt is not None else '?'}/8")
+    rs = sig.get("rs_rating")
+    if not isinstance(rs, (int, float)) or rs < MIN_RS:
+        fehlt.append(f"RS {rs if rs is not None else '?'}")
+    st = pv.get("pivot_status")
+    ab = abstand_zum_pivot(pv)
+    if st not in ("ARMED", "BREAKOUT") or ab is None:
+        fehlt.append("kein Pivot-Setup")
+    elif st == "ARMED" and -ab > MAX_UNTER_PIVOT:
+        fehlt.append(f"{_z(-ab)} % unter dem Pivot")
+    elif st == "BREAKOUT" and ab > MAX_UEBER_PIVOT:
+        fehlt.append(f"{_z(ab)} % über dem Pivot (verpasst)")
+    sp = pv.get("stop_pct")
+    if not isinstance(sp, (int, float)) or sp > MAX_STOP:
+        fehlt.append(f"Stop {sp if sp is not None else '?'} %")
+    return fehlt
+
+
+def eintrag(sig, pv, crv, top_setup):
+    cs = sig.get("canslim") or {}
+    earn = sig.get("earnings") or pv.get("earnings") or {}
+    et = earn.get("tage") if earn.get("status") == "termin" else None
+    ampel = (sig.get("marktampel") or {}).get("ampel")
+    ab = abstand_zum_pivot(pv)
+    sp = pv.get("stop_pct")
+    warn = []
+    if isinstance(et, (int, float)) and 0 <= et <= WARN_EARNINGS_TAGE:
+        warn.append(f"Zahlen in {et} Tagen")
+    if ampel and ampel != "gruen":
+        warn.append(f"Marktampel {ampel} – Kaufpause")
+    if isinstance(sp, (int, float)) and sp > WARN_STOP:
+        warn.append(f"Stop {_z(sp)} % (über 8 %)")
+    if sig.get("im_depot"):
+        warn.append("schon im Depot")
+    gruende = [f"Trend-Template 8/8, RS {sig.get('rs_rating')}",
+               f"{pv.get('pivot_status')} {_z(abs(ab))} % {'unter' if ab < 0 else 'über'} dem Pivot, Stop {_z(sp)} %"]
+    if cs.get("buchstaben"):
+        gruende.append(f"CAN SLIM {cs.get('erfuellt')}/{cs.get('bekannt')} ({cs.get('kurz')})")
+    unabh = (sig.get("quellen") or {}).get("unabhaengig") or []
+    if len(unabh) > 1:
+        gruende.append(f"{len(unabh)} unabhängige Quellen")
+    if top_setup:
+        gruende.append("auch in den Top-Setups (Schnittmenge aller Screener)")
+    return {
+        "ticker": sig.get("ticker"),
+        "name": sig.get("name"),
+        "markt": sig.get("markt"),
+        "sektor": sig.get("sektor"),
+        "preis": sig.get("preis"),
+        "waehrung": sig.get("currency"),
+        "score": sig.get("score"),
+        "rs_rating": sig.get("rs_rating"),
+        "pivot_status": pv.get("pivot_status"),
+        "pivot": pv.get("pivot"),
+        "abstand_pct": ab,
+        "stop": pv.get("stop"),
+        "stop_pct": sp,
+        "qualitaet": pv.get("qualitaet"),
+        "crv": (crv or {}).get("crv"),
+        "canslim": ({"erfuellt": cs.get("erfuellt"), "bekannt": cs.get("bekannt"), "kurz": cs.get("kurz")}
+                    if cs.get("buchstaben") else None),
+        "konfluenz": len(unabh),
+        "top_setup": bool(top_setup),
+        "earnings_tage": et,
+        "marktampel": ampel,
+        "gruende": gruende,
+        "warnungen": warn,
+    }
+
+
+def rangliste(signals, pivot, crv=None, top_setups=None, anzahl=ANZAHL):
+    sig = {s.get("ticker"): s for s in (signals or {}).get("treffer") or []}
+    crvw = (crv or {}).get("werte") or {}
+    ts = {s.get("ticker") for s in (top_setups or {}).get("setups") or []}
+    kandidaten, geprueft = [], 0
+    for pv in (pivot or {}).get("treffer") or []:
+        s = sig.get(pv.get("ticker"))
+        if not s:
+            continue
+        geprueft += 1
+        if pruefe(s, pv):
+            continue
+        kandidaten.append(eintrag(s, pv, crvw.get(pv.get("ticker")), pv.get("ticker") in ts))
+    kandidaten.sort(key=lambda e: (-(e["score"] or 0), -((e["canslim"] or {}).get("erfuellt") or 0),
+                                   -(e["qualitaet"] or 0), e["ticker"] or ""))
+    ampeln = {}
+    for s in sig.values():
+        a = (s.get("marktampel") or {}).get("ampel")
+        if s.get("markt") and a:
+            ampeln.setdefault(s["markt"], a)
+    return {
+        "erstellt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "basis_signals": (signals or {}).get("erstellt"),
+        "regeln": {"trend_template": MIN_TT, "rs_min": MIN_RS, "max_unter_pivot_pct": MAX_UNTER_PIVOT,
+                   "max_ueber_pivot_pct": MAX_UEBER_PIVOT, "max_stop_pct": MAX_STOP,
+                   "reihenfolge": "Signal-Hub-Score, dann CAN SLIM, dann Pivot-Qualität"},
+        "geprueft": geprueft,
+        "bestanden": len(kandidaten),
+        "marktampeln": ampeln,
+        "liste": kandidaten[:anzahl],
+    }
+
+
+def main():
+    signals = _lade(os.path.join(pfade.DATA, "signals.json"))
+    pivot = _lade(os.path.join(pfade.DATA, "pivot.json"))
+    if not signals or not pivot:
+        print("top10: signals.json oder pivot.json fehlt - nichts geschrieben")
+        return
+    crv = _lade(os.path.join(pfade.DATA, "crv.json"))
+    ts = _lade(os.path.join(pfade.DATA, "top_setups.json"))
+    erg = rangliste(signals, pivot, crv, ts)
+    pfade.schreibe_json_atomar(TOP10_JSON, erg, ensure_ascii=False)
+    with open(TOP10_JS, "w", encoding="utf-8") as f:
+        f.write("window.TOP10_DATA=" + json.dumps(erg, ensure_ascii=False) + ";\n")
+    print(f"top10: {erg['bestanden']} von {erg['geprueft']} Pivot-Werten erfüllen die Pflichtpunkte, "
+          f"{len(erg['liste'])} gelistet")
+
+
+if __name__ == "__main__":
+    main()

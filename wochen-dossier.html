@@ -204,6 +204,15 @@
   a.sa:hover{background:var(--ok-bg)}
   a.mehr{display:inline-block;margin-top:8px;font-size:13px;font-weight:600;color:var(--primary);text-decoration:none}
   @media print{ a.sa,a.mehr{display:none} }
+  /* Top 10 (Paket C) */
+  .tabelle10{overflow-x:auto}
+  .t10{width:100%;border-collapse:collapse;font-size:13.5px}
+  .t10 th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted2);text-align:left;padding:6px 6px;border-bottom:1px solid var(--line)}
+  .t10 td{padding:8px 6px;border-top:1px solid var(--line2);vertical-align:top}
+  .t10 .r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .t10 .rang10{font-weight:800;color:var(--primary);width:22px}
+  .t10 .nm10{font-size:12px;color:var(--muted)}
+  .t10 .chips{margin-top:4px}
   /* Teil 3: privater Teil - nur im Browser mit Gist-Token, nie in Datei oder PDF */
   .privat{border:1.5px dashed var(--primary)}
   .privat .eyebrow{color:var(--primary)}
@@ -483,12 +492,38 @@ function kopfHtml(d){
     '</section>';
 }
 
+// ─── Top 10 (Paket C, seit 2026-12-12, src/top10.py) ──────────────────────
+// Pflichtpunkte nach Minervini, Reihenfolge = Signal-Hub-Score. Reine Anzeige.
+function top10Html(d){
+  const t = d.top10;
+  if(!t || !(t.liste || []).length) return '';
+  const r = t.regeln || {};
+  const zeilen = t.liste.map((x, i) => {
+    const ab = typeof x.abstand_pct === 'number' ? (x.abstand_pct < 0 ? zahl(-x.abstand_pct, 1) + ' % unter' : zahl(x.abstand_pct, 1) + ' % über') : '–';
+    const cs = x.canslim ? `<span class="chip" title="CAN SLIM (O'Neil), nur Anzeige">CAN SLIM ${esc(x.canslim.erfuellt)}/${esc(x.canslim.bekannt)}</span>` : '';
+    const ts = x.top_setup ? '<span class="chip gruen">Top-Setup</span>' : '';
+    const warn = (x.warnungen || []).map(w => `<span class="chip gelb">${esc(w)}</span>`).join('');
+    return `<tr><td class="rang10">${i + 1}</td><td>${tkKnopf(x.ticker, x.name)}<div class="nm10">${esc(x.name || '')} · ${esc(x.markt || '')}</div>` +
+      `<div class="chips">${ts}${cs}${warn}</div></td>` +
+      `<td class="r">${zahl(x.score, 0)}</td><td>${esc(x.pivot_status || '')}<div class="nm10">${ab} Pivot</div></td>` +
+      `<td class="r">${zahl(x.stop_pct, 1)} %</td><td class="r">${x.crv != null ? zahl(x.crv, 1) : '–'}</td></tr>`;
+  }).join('');
+  return `<section class="karte" id="top10"><div class="eyebrow">📋 Top 10 nach Minervini</div>` +
+    `<div class="hinweis">${esc(t.bestanden)} von ${esc(t.geprueft)} Pivot-Werten erfüllen alle Pflichtpunkte: Trend-Template ${esc(r.trend_template)}/8, ` +
+    `RS ≥ ${esc(r.rs_min)}, höchstens ${zahl(r.max_unter_pivot_pct, 0)} % unter bzw. ${zahl(r.max_ueber_pivot_pct, 0)} % über dem Pivot, Stop ≤ ${zahl(r.max_stop_pct, 0)} %. ` +
+    `Reihenfolge nach Signal-Hub-Score. Rangliste, keine Kaufempfehlung – bei Kaufpause gilt die Marktampel.</div>` +
+    `<div class="tabelle10"><table class="t10"><thead><tr><th>#</th><th>Wert</th><th class="r">Score</th><th>Pivot</th><th class="r">Stop</th><th class="r">CRV</th></tr></thead>` +
+    `<tbody>${zeilen}</tbody></table></div>` +
+    `<div style="margin-top:8px">${mehr('../index.html#topsetups', 'Harte Schnittmenge: Top-Setups auf der Startseite')}</div></section>`;
+}
+
 function inhaltHtml(d){
   const teile = [['bilanz', 'Wochenbilanz', (d.wochenbilanz || []).length], ['markt', 'Marktlage', 1],
     ['termine', 'Termine', d.termine], ['gespraech', 'Im Gespräch', ((d.im_gespraech || {}).diskutiert || []).length + ((d.im_gespraech || {}).gelesen || []).length],
     ['nachrichten', 'Nachrichten', Object.keys((d.schlagzeilen || {}).themen || {}).length],
     ['sektoren', 'Sektoren', ((d.marktlage || {}).rotation || {}).themen?.length],
-    ['trichter', 'Trichter', (d.trichter || []).length], ['kandidaten', 'Kandidaten', 1], ['system', 'System', 1]];
+    ['trichter', 'Trichter', (d.trichter || []).length], ['top10', 'Top 10', (d.top10 || {}).liste?.length],
+    ['kandidaten', 'Kandidaten', 1], ['system', 'System', 1]];
   return '<nav class="inhalt" aria-label="Inhalt">' + teile.filter(t => t[2])
     .map(([id, name]) => `<a href="#${id}">${name}</a>`).join('') + '</nav>';
 }
@@ -705,7 +740,7 @@ async function ladeDossier(){
 
   $('#inhalt').innerHTML = kopfHtml(d) + inhaltHtml(d) + bilanzHtml(d) + marktlageHtml(d) +
     '<section class="karte privat" id="privat" hidden></section>' +
-    termineHtml(d) + gespraechHtml(d) + nachrichtenHtml(d) + sektorenHtml(d) + trichterHtml(d) + vergleichHtml(d.vergleich) + kands + datenstandHtml(d);
+    termineHtml(d) + gespraechHtml(d) + nachrichtenHtml(d) + sektorenHtml(d) + trichterHtml(d) + top10Html(d) + vergleichHtml(d.vergleich) + kands + datenstandHtml(d);
   $('#inhalt').hidden = false;
   // Sprungmarke (#termine usw.) erst nach dem Aufbau anfahren - vorher gibt es das Ziel noch nicht.
   if(location.hash){ const z = document.getElementById(location.hash.slice(1)); if(z) z.scrollIntoView(); }

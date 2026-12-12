@@ -139,6 +139,9 @@ def pipeline(c, push=False):
         # CRV wie im Setup-Check (seit 2026-12-02) -> data/crv.json; NACH der
         # Pivot-Engine, deren Pivot/Stop Vorrang haben.
         lauf("crv_setup.py")
+        # Top-10-Rangliste (Paket C, seit 2026-12-12): reine Anzeige aus
+        # signals.json + pivot.json (+ crv.json), -> data/top10.json.
+        lauf("top10.py")
         # Stammdaten-Verzeichnis (seit 2026-12-01): fuehrt Trend-Screener
         # (~2.100 Werte), Markets 360 und signals.json zu data/universum.json
         # zusammen (Sektor-Werteliste im Minervini Dashboard). Uebernimmt das
