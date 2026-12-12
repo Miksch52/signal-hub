@@ -58,3 +58,17 @@ def test_sammle_liest_mehrere_seiten():
     r = nv.sammle([], JETZT, abruf=abruf)
     assert len(urls) == nv.SEITEN and urls[0].endswith("/page/1")
     assert r["liste"][0]["foren_erwaehnungen"] == 10 * nv.SEITEN
+
+
+def test_ohne_zuordnung_zeigt_neue_themen():
+    seiten = [{"results": [{"ticker": "NVDA", "mentions": 900}, {"ticker": "XYZQ", "mentions": 300},
+                           {"ticker": "SPY", "mentions": 800}, {"ticker": "ABCD", "mentions": 50}]}]
+    assert nv.ohne_zuordnung(seiten) == [{"ticker": "XYZQ", "erwaehnungen": 300},
+                                                 {"ticker": "ABCD", "erwaehnungen": 50}]
+
+
+def test_pflege_hinweis_nach_pruefzeit():
+    from datetime import date, timedelta
+    g = date(2026, 12, 12)
+    assert nv.pflege_hinweis(g + timedelta(days=120), g) is None
+    assert "12.12.2026" in nv.pflege_hinweis(g + timedelta(days=121), g)

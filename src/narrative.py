@@ -21,6 +21,7 @@ ANZEIGE, fliesst in keinen Score und keinen Filter.
 """
 
 import re
+from datetime import date
 
 from im_gespraech import APEWISDOM, _int, hole_json
 
@@ -28,6 +29,12 @@ SEITEN = 3                    # ApeWisdom: je Seite 100 Ticker
 TOP_N = 8
 BEISPIELE = 2                 # Schlagzeilen je Narrativ
 TOP_TICKER = 3
+# Pflege (seit 2026-12-12, Rat des Beraters): die feste Liste veraltet still.
+# GEPRUEFT nach jeder Durchsicht neu setzen; nach PRUEF_TAGE zeigt die Seite einen Hinweis.
+GEPRUEFT = date(2026, 12, 12)
+PRUEF_TAGE = 120
+OHNE_ZUORDNUNG_N = 5          # meistdiskutierte Ticker ohne Narrativ (Hinweis auf neue Themen)
+
 INDEX_TICKER = {"SPY", "QQQ", "IWM", "VOO", "SPX", "DIA", "VTI", "SQQQ", "TQQQ", "SPXL", "SPXU", "UVXY", "VIX"}
 
 # (Name, Ticker, Stichwoerter als Regex, gross/klein egal; \b = Wortgrenze)
@@ -86,6 +93,26 @@ def foren(seiten):
     return aus
 
 
+def ohne_zuordnung(seiten, n=OHNE_ZUORDNUNG_N):
+    """Die n meisterwaehnten Foren-Ticker, die keinem Narrativ zugeordnet sind."""
+    zu = {tk for _, tks, _ in _MUSTER for tk in tks}
+    roh = []
+    for s in seiten:
+        for r in (s or {}).get("results") or []:
+            tk = str(r.get("ticker") or "").strip().upper()
+            if tk and tk not in zu and tk not in INDEX_TICKER:
+                roh.append({"ticker": tk, "erwaehnungen": _int(r.get("mentions")) or 0})
+    return sorted(roh, key=lambda x: -x["erwaehnungen"])[:n]
+
+
+def pflege_hinweis(heute, geprueft=GEPRUEFT, tage=PRUEF_TAGE):
+    alter = (heute - geprueft).days
+    if alter > tage:
+        return (f"Die Themenliste der Narrative wurde zuletzt am {geprueft:%d.%m.%Y} durchgesehen. "
+                "Bitte narrative.py prüfen (neue Themen, veraltete Ticker).")
+    return None
+
+
 def schlagzeilen_treffer(titel):
     """[{titel, link, quelle}] -> {Narrativ: [Eintraege]}; ein Titel darf mehreren Narrativen zaehlen."""
     aus = {}
@@ -138,4 +165,6 @@ def sammle(alle_titel, jetzt, abruf=hole_json):
     return {"stand": jetzt.replace(microsecond=0).isoformat(),
             "liste": verdichte(foren(seiten), schlagzeilen_treffer(alle_titel)),
             "schlagzeilen_gesamt": len(alle_titel or []),
+            "ohne_zuordnung": ohne_zuordnung(seiten),
+            "pflege_hinweis": pflege_hinweis(jetzt.date()),
             "fehlgeschlagen": fehler}
