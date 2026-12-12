@@ -181,6 +181,17 @@
   table.gespraech a.tk{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
   table.gespraech small{color:var(--muted2);display:block;font-size:11.5px;line-height:1.2}
   table.gespraech td.n small{display:inline;margin-left:6px}
+  .narrative{list-style:none;margin:0 0 12px;padding:0}
+  .narrative li{padding:7px 0;border-top:1px solid var(--line2)}
+  .narrative li:first-child{border-top:none}
+  .narrative .kopf{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+  .narrative .kopf b{font-size:14px}
+  .narrative .kopf span{font-size:12px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .narrative .balken{height:5px;border-radius:3px;background:var(--line2);margin:4px 0;overflow:hidden;display:flex}
+  .narrative .balken i{display:block;height:100%}
+  .narrative .balken i.f{background:var(--warn)} .narrative .balken i.s{background:var(--primary)}
+  .narrative small{display:block;font-size:12px;color:var(--muted)}
+  .narrative small a{color:var(--muted)}
   table.gespraech small.plus{color:var(--ok)} table.gespraech small.minus{color:var(--bad)}
   .gespraech-bloecke{display:grid;grid-template-columns:1fr;gap:16px}
   .sektoren{display:grid;grid-template-columns:1fr;gap:12px}
@@ -542,9 +553,31 @@ function tickerZelle(e){
     : `<span class="tk">${esc(e.ticker)}</span>`;
   return tk + name;   // Name in td.n inline neben dem Ticker
 }
+function narrativeHtml(d){
+  const n = d.narrative;
+  if(!n || !(n.liste || []).length) return '';
+  const li = n.liste.map(x => {
+    const delta = x.foren_erwaehnungen - x.foren_vortag;
+    const tk = (x.top_ticker || []).map(t => `<b>${esc(t)}</b>`).join(', ');
+    const bsp = (x.beispiele || []).map(b => `<a href="${esc(b.link)}" target="_blank" rel="noopener noreferrer">${esc(b.titel)}</a> (${esc(b.quelle || '')})`).join(' · ');
+    return `<li><div class="kopf"><b>${esc(x.narrativ)}</b><span>Foren ${esc(String(x.foren_anteil).replace('.', ','))} % · ` +
+      `Schlagzeilen ${zahlDe(x.schlagzeilen)}</span></div>` +
+      `<div class="balken" title="Foren (orange) und Schlagzeilen (türkis)"><i class="f" style="width:${Math.min(50, x.foren_anteil / 2)}%"></i>` +
+      `<i class="s" style="width:${Math.min(50, x.schlagzeilen_anteil / 2)}%"></i></div>` +
+      (tk ? `<small>Foren: ${tk} · ${zahlDe(x.foren_erwaehnungen)} Erwähnungen` +
+        (x.foren_vortag ? ` (<span class="${vz(delta)}">${delta > 0 ? '+' : ''}${zahlDe(delta)}</span> ggü. Vortag)` : '') + '</small>' : '') +
+      (bsp ? `<small>${bsp}</small>` : '') + '</li>';
+  }).join('');
+  return `<div><b class="titel" style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;` +
+    `color:var(--muted2);margin-bottom:2px;font-weight:700">Narrative der Woche</b>` +
+    `<div class="hinweis" style="margin:0 0 4px">Worüber gesprochen wird: Anteil an den Erwähnungen in Reddit-Börsenforen (orange) ` +
+    `und an ${zahlDe(n.schlagzeilen_gesamt)} Schlagzeilen der Woche (türkis), feste Themenliste</div><ul class="narrative">${li}</ul></div>`;
+}
+
 function gespraechHtml(d){
-  const g = d.im_gespraech;
-  if(!g || (!(g.diskutiert || []).length && !(g.gelesen || []).length)) return '';
+  const g = d.im_gespraech || {};
+  const narr = narrativeHtml(d);
+  if(!narr && !(g.diskutiert || []).length && !(g.gelesen || []).length) return '';
   const disk = (g.diskutiert || []).map(e => {
     const delta = typeof e.erwaehnungen_vortag === 'number' ? e.erwaehnungen - e.erwaehnungen_vortag : null;
     return `<tr><td class="r">${esc(e.rang)}</td><td class="n">${tickerZelle(e)}</td>` +
@@ -557,15 +590,17 @@ function gespraechHtml(d){
   const block = (titel, sub, rows) => rows ? `<div><b class="titel" style="display:block;font-size:11px;text-transform:uppercase;` +
     `letter-spacing:.05em;color:var(--muted2);margin-bottom:2px;font-weight:700">${titel}</b>` +
     `<div class="hinweis" style="margin:0 0 4px">${sub}</div><table class="gespraech">${rows}</table></div>` : '';
-  return '<section class="karte heiss" id="gespraech"><div class="eyebrow">🔥 Im Gespräch</div>' +
+  return '<section class="karte heiss" id="gespraech"><div class="eyebrow">🔥 Im Gespräch</div>' + narr +
     '<div class="gespraech-bloecke">' +
     block('Meistdiskutiert', 'Erwähnungen in Börsen-Foren auf Reddit, letzte 24 Stunden', disk) +
     block('Meistgelesen', 'Am häufigsten aufgerufene Ticker bei Yahoo Finance', ges) + '</div>' +
     '<div class="hinweis">Momentaufnahme beim Erstellen der Ausgabe. 🚀 = deutlicher Aufsteiger. ' +
-    'Grün und Türkis markieren Werte mit Setup im System. Rummel ist kein Kaufkriterium und fließt nirgends in Score oder Filter ein.</div>' +
+    'Grün und Türkis markieren Werte mit Setup im System. Narrative ordnen Ticker und Stichwörter fester Themen zu; X/Twitter ist nicht enthalten (kostenpflichtig). ' +
+    'Rummel ist kein Kaufkriterium und fließt nirgends in Score oder Filter ein.</div>' +
     '<div class="quelle"><span>Quellen:</span><a href="https://apewisdom.io/" target="_blank" rel="noopener noreferrer">apewisdom.io</a>' +
     '<a href="https://finance.yahoo.com/" target="_blank" rel="noopener noreferrer">finance.yahoo.com</a></div>' +
-    ((g.fehlgeschlagen || []).length ? `<div class="hinweis">Nicht erreichbar: ${g.fehlgeschlagen.map(esc).join(', ')}</div>` : '') +
+    (((g.fehlgeschlagen || []).concat((d.narrative || {}).fehlgeschlagen || [])).length ?
+      `<div class="hinweis">Nicht erreichbar: ${[...new Set((g.fehlgeschlagen || []).concat((d.narrative || {}).fehlgeschlagen || []))].map(esc).join(', ')}</div>` : '') +
     '</section>';
 }
 

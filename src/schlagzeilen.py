@@ -92,7 +92,9 @@ def hole(url):
 
 
 def sammle(jetzt=None, abruf=hole, feeds=FEEDS):
-    """{themen: {Thema: [Eintraege]}, fehlgeschlagen: [Quelle], stand}"""
+    """{themen: {Thema: [Eintraege]}, fehlgeschlagen: [Quelle], stand, alle_titel}
+    alle_titel = alle Titel der Woche (ungekuerzt je Thema) fuer narrative.py;
+    der Aufrufer nimmt sie vor dem Schreiben wieder heraus."""
     jetzt = jetzt or datetime.now(timezone.utc)
     je_thema, fehler, gesehen = {t: [] for t in THEMEN}, [], set()
     for thema, quelle, url in feeds:
@@ -108,9 +110,10 @@ def sammle(jetzt=None, abruf=hole, feeds=FEEDS):
                 continue
             gesehen.add(schluessel)
             je_thema.setdefault(thema, []).append(e)
+    alle = [e for liste in je_thema.values() for e in liste]
     for thema, liste in je_thema.items():
         liste.sort(key=lambda e: e["zeit"] or "", reverse=True)
         je_thema[thema] = liste[:JE_THEMA]
     return {"stand": jetzt.replace(microsecond=0).isoformat(),
             "themen": {t: l for t, l in je_thema.items() if l},
-            "fehlgeschlagen": sorted(set(fehler))}
+            "fehlgeschlagen": sorted(set(fehler)), "alle_titel": alle}
