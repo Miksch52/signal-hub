@@ -93,23 +93,38 @@ jobs:
           date -u +%FT%TZ > marke.txt
           rclone copyto marke.txt "r2:signalhub-magazine/wochen-dossier/mail/${{ steps.gate.outputs.kw }}.txt" --ignore-existing
 
-      # Seit 2026-12-12 (Wunsch des Nutzers): das PDF zusaetzlich in Google
-      # Drive ablegen, Ordner "MTS Wochenendausgabe". Zugang ueber rclone mit
-      # scope=drive.file (sieht nur selbst angelegte Dateien, nicht das
-      # uebrige Drive); Secret RCLONE_GDRIVE_CONF = Ausgabe von
-      # "rclone config show gdrive". Fehlt das Secret, entfaellt nur die
-      # Ablage. Nie ueberschreiben (--ignore-existing); eine Berichtigung
-      # bekommt den Zusatz -berichtigt.
-      - name: PDF in Google Drive ablegen (nur echte Ausgabe)
+      # Seit 2026-12-12 (Wunsch des Nutzers: PDF wie der Kurier in Google Drive):
+      # das PDF liegt oeffentlich auf Pages (Signal-Hub/data/wochenendausgabe.pdf
+      # + wochenendausgabe_pdf.json) - es enthaelt nur, was die Seite ohnehin
+      # oeffentlich zeigt. Ein Google-Apps-Skript im Konto des Nutzers holt es
+      # stuendlich in den Drive-Ordner "Mixed Kurier" (Skript im privaten
+      # Hauptrepo docs/wochenendausgabe-drive.gs) - so liegt kein Drive-Token
+      # bei GitHub. Zusaetzlich unveraenderliche Kopie in R2
+      # wochen-dossier/pdf/<Name>.pdf (--ignore-existing).
+      - name: PDF auf Pages bereitstellen (nur echte Ausgabe)
         if: steps.gate.outputs.senden == 'true' && inputs.test != true
         env:
-          GDRIVE_CONF: ${{ secrets.RCLONE_GDRIVE_CONF }}
+          DEPLOY_TRIGGER_TOKEN: ${{ secrets.DEPLOY_TRIGGER_TOKEN }}
         run: |
-          if [ -z "$GDRIVE_CONF" ]; then echo "Secret RCLONE_GDRIVE_CONF fehlt - keine Drive-Ablage."; exit 0; fi
-          if [ ! -s ausgabe.pdf ]; then echo "::warning title=Drive::kein PDF - keine Drive-Ablage."; exit 0; fi
-          printf '\n%s\n' "$GDRIVE_CONF" >> ~/.config/rclone/rclone.conf
+          if [ ! -s ausgabe.pdf ] || [ "$(stat -c %s ausgabe.pdf)" -lt 10000 ]; then
+            echo "::warning title=PDF::kein PDF - nichts bereitzustellen."; exit 0
+          fi
+          KW="${{ steps.gate.outputs.kw }}"
           ZUSATZ=$(jq -r 'if .berichtigung then "-berichtigt" else "" end' site/data/wochen_dossier.json)
-          NAME="Wochenendausgabe-${{ steps.gate.outputs.kw }}${ZUSATZ}.pdf"
-          rclone copyto ausgabe.pdf "gdrive:MTS Wochenendausgabe/$NAME" --ignore-existing \
-            && echo "In Drive abgelegt: MTS Wochenendausgabe/$NAME" \
-            || echo "::warning title=Drive::Ablage in Google Drive fehlgeschlagen - Mail ist trotzdem raus."
+          NAME="Wochenendausgabe-${KW}${ZUSATZ}.pdf"
+          jq -n --arg kw "$KW" --arg name "$NAME" --arg erstellt "$(date -u +%FT%TZ)" \
+             --argjson bytes "$(stat -c %s ausgabe.pdf)" \
+             '{kw:$kw, name:$name, datei:"wochenendausgabe.pdf", erstellt:$erstellt, bytes:$bytes}' > wochenendausgabe_pdf.json
+          cat wochenendausgabe_pdf.json
+          rclone copyto ausgabe.pdf "r2:signalhub-magazine/wochen-dossier/pdf/$NAME" --ignore-existing
+          rclone copyto ausgabe.pdf r2:signalhub-magazine/_deploy/signal-hub/wochenendausgabe.pdf
+          rclone copyto wochenendausgabe_pdf.json r2:signalhub-magazine/_deploy/signal-hub/wochenendausgabe_pdf.json
+          # Das Dossier hat den Deploy schon angestossen, bevor es das PDF gab -
+          # deshalb hier ein zweiter Anstoss, damit das PDF auf Pages ankommt.
+          CODE=$(curl -sS -o antwort.json -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $DEPLOY_TRIGGER_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/Miksch52/maick-trading-system/actions/workflows/deploy.yml/dispatches \
+            -d '{"ref":"main"}')
+          echo "Deploy-Trigger HTTP $CODE"
+          case "$CODE" in 2*) ;; *) echo "::warning title=PDF::Deploy-Trigger fehlgeschlagen: $(head -c 200 antwort.json)";; esac

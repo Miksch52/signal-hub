@@ -196,9 +196,11 @@
   .gespraech-bloecke{display:grid;grid-template-columns:1fr;gap:16px}
   .sektoren{display:grid;grid-template-columns:1fr;gap:12px}
   /* Druck/PDF (wochenend-mail.yml): ohne Kopfleiste und Inhaltsleiste, Karten nicht zerreissen */
+  .pdf-knopf{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-top:8px;padding:0 14px;border-radius:9px;
+             border:1px solid var(--line);color:var(--primary);font-weight:600;font-size:14px;text-decoration:none}
   @media print{
     header{position:static}
-    nav.inhalt,header a{display:none}
+    nav.inhalt,header a,.pdf-knopf{display:none}
     .karte,section{break-inside:avoid}
     a{color:inherit;text-decoration:none}
   }
@@ -660,7 +662,26 @@ async function ladeDossier(){
   $('#inhalt').hidden = false;
   // Sprungmarke (#termine usw.) erst nach dem Aufbau anfahren - vorher gibt es das Ziel noch nicht.
   if(location.hash){ const z = document.getElementById(location.hash.slice(1)); if(z) z.scrollIntoView(); }
+  pdfKnopf(d);
   document.title = `📰 Wochenendausgabe ${String(d.kw || '').replace(/^\d+-/, '')}`;
+}
+// PDF der Ausgabe (seit 2026-12-12, wochenend-mail.yml): Knopf nur, wenn das
+// PDF zur gezeigten KW gehoert - kurz nach dem Erstellen gibt es es noch nicht.
+async function pdfKnopf(d){
+  try{
+    const r = await fetch('data/wochenendausgabe_pdf.json', {cache:'no-store'});
+    if(!r.ok) return;
+    const p = await r.json();
+    if(!p || p.kw !== d.kw) return;
+    const kopf = document.querySelector('.zeitung');
+    if(!kopf) return;
+    const a = document.createElement('a');
+    a.className = 'pdf-knopf';
+    a.href = 'data/wochenendausgabe.pdf?kw=' + encodeURIComponent(p.kw);
+    a.download = p.name || 'Wochenendausgabe.pdf';
+    a.textContent = '⬇︎ PDF herunterladen';
+    kopf.appendChild(a);
+  }catch(e){ /* ohne PDF kein Knopf */ }
 }
 ladeDossier();
 </script>
