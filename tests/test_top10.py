@@ -71,3 +71,20 @@ def test_nie_depotbezug():
 def test_kein_negatives_null():
     e = lauf([sig("X")], [piv("X", dist=0.0)])
     assert str(e["liste"][0]["abstand_pct"]) == "0.0"
+
+
+def test_log_felder_rang_und_pflicht():
+    sigs = [sig("A", score=80), sig("B", score=70), sig("C", score=90, tt=7)]
+    pivs = [piv("A"), piv("B"), piv("C"), piv("W", status="WATCH")]
+    f = top10.log_felder({"treffer": sigs + [sig("W")]}, {"treffer": pivs})
+    assert set(f) == {"A", "B", "C"}                       # WATCH wird nicht geloggt
+    assert f["A"]["top10_rang"] == 1 and f["B"]["top10_rang"] == 2
+    assert f["C"]["pflicht_ok"] is False and f["C"]["top10_rang"] is None and "Trend-Template 7/8" in f["C"]["pflicht_fehlt"]
+    assert f["A"]["top10_bestanden_n"] == 2 and f["A"]["marktampel"] == "gruen"
+
+
+def test_log_felder_rang_ueber_zehn():
+    sigs = [sig(f"T{i:02d}", score=100 - i) for i in range(12)]
+    f = top10.log_felder({"treffer": sigs}, {"treffer": [piv(s["ticker"]) for s in sigs]})
+    assert f["T10"]["rang_unter_bestanden"] == 11 and f["T10"]["top10_rang"] is None
+    assert f["T09"]["top10_rang"] == 10

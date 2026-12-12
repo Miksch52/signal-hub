@@ -18,7 +18,11 @@ Pflichtpunkte (alle muessen erfuellt sein):
 Reihenfolge: Score absteigend, bei Gleichstand mehr CAN-SLIM-Punkte, dann
 hoehere Pivot-Qualitaet.
 Warnungen (kein Ausschluss): Quartalszahlen in <= 10 Tagen, Marktampel nicht
-gruen (Kaufpause), Stop ueber 8 %, schon im Depot.
+gruen (Kaufpause), Stop ueber 8 % (kein Depothinweis: die Datei ist oeffentlich).
+
+Forward-Test (seit 2026-12-12): log_felder() liefert je Pivot-Wert die Felder,
+die pivot_backtest.py --log mitschreibt; ausgewertet in pivot_backtest.evaluate
+(Kohorten TOP10_*). Design mit dem statistik-skeptiker abgestimmt, siehe dort.
 
 Ergebnis: data/top10.json (+ .js fuer file://). Test: tests/test_top10.py
 """
@@ -173,6 +177,41 @@ def rangliste(signals, pivot, crv=None, top_setups=None, anzahl=ANZAHL):
         "marktampeln": ampeln,
         "liste": kandidaten[:anzahl],
     }
+
+
+def log_felder(signals, pivot, top_setups=None):
+    """ticker -> Messfelder fuer den Forward-Test (pivot_backtest.log_heute).
+
+    Rang = Platz unter allen Bestandenen in der Anzeige-Reihenfolge; die
+    Schwelle 10 (ANZAHL) ist vorab festgelegt und wird nicht aus den Daten gewaehlt.
+    """
+    sig = {s.get("ticker"): s for s in (signals or {}).get("treffer") or []}
+    ts = {s.get("ticker") for s in (top_setups or {}).get("setups") or []}
+    aus, bestanden = {}, []
+    for pv in (pivot or {}).get("treffer") or []:
+        tk, s = pv.get("ticker"), sig.get(pv.get("ticker"))
+        if not s or pv.get("pivot_status") not in ("ARMED", "BREAKOUT"):
+            continue
+        fehlt = pruefe(s, pv)
+        cs = s.get("canslim") or {}
+        aus[tk] = {
+            "pflicht_ok": not fehlt, "pflicht_fehlt": fehlt,
+            "score": s.get("score"), "rs_rating": s.get("rs_rating"),
+            "canslim_erfuellt": cs.get("erfuellt"), "canslim_bekannt": cs.get("bekannt"),
+            "abstand_pct": abstand_zum_pivot(pv), "stop_pct": pv.get("stop_pct"),
+            "marktampel": (s.get("marktampel") or {}).get("ampel"),
+            "konfluenz": len((s.get("quellen") or {}).get("unabhaengig") or []),
+            "top_setup": tk in ts,
+            "rang_unter_bestanden": None, "top10_rang": None,
+        }
+        if not fehlt:
+            bestanden.append((-(s.get("score") or 0), -(cs.get("erfuellt") or 0), -(pv.get("qualitaet") or 0), tk or ""))
+    for i, (_, _, _, tk) in enumerate(sorted(bestanden), 1):
+        aus[tk]["rang_unter_bestanden"] = i
+        aus[tk]["top10_rang"] = i if i <= ANZAHL else None
+    for f in aus.values():
+        f["top10_bestanden_n"] = len(bestanden)
+    return aus
 
 
 def main():
