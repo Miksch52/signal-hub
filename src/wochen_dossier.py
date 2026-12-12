@@ -329,7 +329,13 @@ def kandidaten(d, warn_tage, max_n=MAX_KANDIDATEN):
                 "umsatz_yoy_pct": c33.get("umsatz_yoy_pct"),
                 "marge_delta_pp": c33.get("marge_delta_pp"),
                 "quartal": c33.get("quartal"),
+                "eps_ersatz": c33.get("eps_ersatz"),
             } if c33.get("verfuegbar") else None,
+            # CAN SLIM (Paket D, seit 2026-12-12): reine Anzeige aus canslim.py
+            "canslim": ({"erfuellt": cs.get("erfuellt"), "bekannt": cs.get("bekannt"), "kurz": cs.get("kurz"),
+                         "buchstaben": {b: {"ok": (v or {}).get("ok"), "text": (v or {}).get("text")}
+                                        for b, v in (cs.get("buchstaben") or {}).items()}}
+                        if (cs := sig.get("canslim") or {}) and cs.get("buchstaben") else None),
             "earnings_tage": et,
             "earnings_datum": earnings.get("datum"),
             "konfluenz": s.get("quellen_unabhaengig"),

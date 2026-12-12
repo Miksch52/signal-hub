@@ -165,6 +165,10 @@
   .gap80-akut{background:rgba(231,76,60,.18);color:var(--clr-salmon);border-color:rgba(231,76,60,.45);font-weight:700}
   .klimaxb{font-size:10px;padding:2px 7px;border-radius:6px;background:rgba(231,76,60,.28);color:var(--clr-strongred);border:1px solid rgba(231,76,60,.6);font-weight:700}
   .shortb{font-size:10px;padding:2px 7px;border-radius:6px;background:rgba(155,89,182,.18);color:var(--clr-purple2);border:1px solid rgba(155,89,182,.4)}
+  .canslim{font-size:10px;padding:2px 7px;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,.4));font-weight:700;white-space:nowrap}
+  .canslim small{font-weight:600;letter-spacing:.08em;margin-left:5px;opacity:.8;font-family:ui-monospace,Menlo,monospace}
+  .canslim.gut{background:rgba(46,160,67,.16);border-color:rgba(46,160,67,.5)}
+  .canslim.schwach{opacity:.75}
   .code33b{font-size:10px;padding:2px 7px;border-radius:6px;background:rgba(199,145,25,.22);color:var(--clr-gold4);border:1px solid rgba(199,145,25,.55);font-weight:700}
   /* Hebel-Ampel (2026-08-16): Reife-Ampel fuer Hebelprodukte (Finanzen.net Zero
      u.ae.) - Markt-Ampel + Trend-Template + enge Basis/VCP + Pivot-Trigger +
@@ -1420,7 +1424,16 @@ function code33Badge(t){
   const c=t.code33; if(!c||!c.verfuegbar||c.ampel!=='gruen') return '';
   const pct=v=>v==null?'–':(v>0?'+':'')+v.toFixed(1).replace('.',',')+'%';
   const pp=v=>v==null?'–':(v>0?'+':'')+v.toFixed(1).replace('.',',')+' Pp.';
-  return `<span class="code33b" title="Code 33 vollständig erfüllt: EPS ${pct(c.eps_yoy_pct)} ggü. Vorjahresquartal (>40%), Umsatz ${pct(c.umsatz_yoy_pct)} (>7%), Nettomarge ${pp(c.marge_delta_pp)} ggü. 2-3 Quartale zuvor (>2 Pp.) – Quartal ${c.quartal||''} ggü. ${c.vorjahresquartal||''}.">🥇 Code 33</span>`;
+  return `<span class="code33b" title="Code 33 vollständig erfüllt: ${c.eps_ersatz?'Nettogewinn (EPS liefert Yahoo derzeit nicht)':'EPS'} ${pct(c.eps_yoy_pct)} ggü. Vorjahresquartal (>40%), Umsatz ${pct(c.umsatz_yoy_pct)} (>7%), Nettomarge ${pp(c.marge_delta_pp)} ggü. 2-3 Quartale zuvor (>2 Pp.) – Quartal ${c.quartal||''} ggü. ${c.vorjahresquartal||''}.">🥇 Code 33</span>`;
+}
+// CAN SLIM nach O'Neil (Paket D, seit 2026-12-12, src/canslim.py): reine
+// Anzeige, kein Score und kein Filter. "·" = keine Datengrundlage.
+function canslimBadge(t){
+  const c=t.canslim; if(!c||!c.buchstaben) return '';
+  const zeilen=['C','A','N','S','L','I','M'].map(k=>{const b=c.buchstaben[k]||{};
+    return (b.ok===true?'✓ ':b.ok===false?'✗ ':'· ')+k+': '+(b.text||'');}).join('\n');
+  const kl=c.erfuellt>=5?'canslim gut':c.erfuellt>=3?'canslim':'canslim schwach';
+  return `<span class="${kl}" title="CAN SLIM (O'Neil) – nur Anzeige, zählt nicht im Score\n${esc(zeilen)}">CAN SLIM ${c.erfuellt}/${c.bekannt}<small>${esc(c.kurz)}</small></span>`;
 }
 function fundamentalBadge(t){
   // Kein neuer Datenabruf: der Finviz-Screener "Minervini SEPA" filtert schon
@@ -1541,7 +1554,7 @@ function karte(t,rang){
       <div class="chartslot">⏳ Chart wird geladen …</div>
     </details>
     <div class="srcrow">${hebelBadge(t)}<span>📚 ${t.quellen.ausgaben} Ausgaben</span>${typen}
-      ${konsensBadge}${code33Badge(t)}${maBadge}
+      ${konsensBadge}${code33Badge(t)}${canslimBadge(t)}${maBadge}
       ${crvBadge(t)}${pivotBadge(t)}${paBadge(t)}${sparkline(t.ticker)}
       ${t.neu?'<span class="badge-neu">⭐ NEU</span>':''}
       ${(t.faktoren.smart_money&&t.faktoren.smart_money.ampel==='gruen')?`<span class="badge-sm" title="${t.faktoren.smart_money.detail}">💰 Akkumulation</span>`:''}
