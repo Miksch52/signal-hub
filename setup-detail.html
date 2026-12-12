@@ -361,6 +361,10 @@
     border:1px solid rgba(31,110,102,.3);border-radius:20px;padding:0 13px;min-height:44px;cursor:pointer}
   .acc{scroll-margin-top:76px}
   .acc-dots{margin-left:auto;display:flex;gap:5px;align-items:center}
+  .cs-liste{display:grid;gap:8px;margin-top:12px}
+  .cs-zeile{display:grid;grid-template-columns:24px 22px 1fr;gap:6px;align-items:start;font-size:13px;line-height:1.4}
+  .cs-b{font-weight:800;font-size:15px;color:var(--primary,inherit)}
+  .cs-t{color:var(--muted);font-size:12px}
   .acc-pill{margin-left:auto;font-size:11px;font-weight:700;padding:3px 9px;border-radius:20px;white-space:nowrap}
   .acc-pill.u-gruen{background:rgba(46,139,87,.12);color:var(--ok)}
   .acc-pill.u-gelb{background:rgba(192,138,46,.14);color:var(--warn)}
@@ -2655,6 +2659,27 @@ function saeulen(t){
   return {mom, geld, sub, aMom: ampelVon(mom), aGeld: ampelVon(geld), aSub: ampelVon(sub)};
 }
 
+// CAN SLIM nach O'Neil (Paket D, seit 2026-12-12, src/canslim.py im Signal-Hub):
+// reine Anzeige aus vorhandenen Feldern, kein Score, kein Filter.
+const CANSLIM_NAMEN = {C:'Aktueller Quartalsgewinn ≥ +25 %', A:'Jährliches Gewinnwachstum ≥ +25 %',
+  N:'Nahe am Hoch (≤ 15 % darunter)', S:'Nachfrage: Auf-/Ab-Volumen > 1', L:'Marktführer: RS-Rating ≥ 80',
+  I:'Institutionen stocken auf (13F)', M:'Marktampel grün'};
+function canslimBlock(t){
+  const c = t && t.canslim;
+  if(!c || !c.buchstaben) return '';
+  const ampel = c.erfuellt >= 5 ? 'gruen' : c.erfuellt >= 3 ? 'gelb' : 'rot';
+  const zeilen = ['C','A','N','S','L','I','M'].map(k => {
+    const b = c.buchstaben[k] || {};
+    const sym = b.ok === true ? '✅' : b.ok === false ? '❌' : '⚪';
+    return `<div class="cs-zeile"><span class="cs-b">${k}</span><span>${sym}</span><span><b>${esc(CANSLIM_NAMEN[k])}</b><br><span class="cs-t">${esc(b.text || '')}</span></span></div>`;
+  }).join('');
+  return `<details class="acc" id="acc-canslim">
+    <summary>🧭 CAN SLIM (O'Neil) <span class="acc-sub">${esc(c.kurz)}</span><span class="acc-pill u-${ampel}">${c.erfuellt}/${c.bekannt} erfüllt</span><span class="chev">▾</span></summary>
+    <div class="acc-body"><div class="cs-liste">${zeilen}</div>
+      <div class="cs-t" style="margin-top:10px">Nur Anzeige, zählt nicht im Score. ⚪ = keine Datengrundlage (zählt weder als erfüllt noch als verfehlt). C nutzt den Nettogewinn, solange Yahoo keine EPS-Quartalsreihe liefert.</div></div>
+  </details>`;
+}
+
 function dashboardBlock(t, s){
   const v = dashVerdikt(t, s.aMom, s.aGeld, s.aSub);
   const gewichte = (SIGNALS_CACHE && SIGNALS_CACHE.gewichte) || {};
@@ -3222,6 +3247,8 @@ function render(sig, piv, pa, regime){
     ${dashboardBlock(t, sa)}
 
     ${minerviniBlock(t, mv)}
+
+    ${canslimBlock(t)}
 
     ${tiefenanalyseBlock()}
 

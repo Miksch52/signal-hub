@@ -35,6 +35,7 @@ import urllib.request
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
+import canslim
 import institutional_13f
 import ticker_resolver
 
@@ -413,6 +414,10 @@ def f_fundamental(ergebnisse, gew, gew_summe, schwellen, yop, ycrumb):
             else:
                 wert = 0.35
                 detail = "keine Fundamentaldaten (leichter Malus, keine Bestaetigung moeglich)"
+        # Rohzahlen fuer die CAN-SLIM-Anzeige (canslim.py), reine Anzeige
+        e["fundamental_zahlen"] = ({"eps_g": eps_g, "rev_g": rev_g, "eps_g_prior": eps_g_prior,
+                                    "quelle": (c or {}).get("quelle")}
+                                   if (eps_g is not None or rev_g is not None) else None)
         e["faktoren"]["fundamental"] = {
             "wert": round(wert, 2), "ampel": ampel(wert),
             "gewicht": gew.get("fundamental", 0), "detail": detail}
@@ -438,6 +443,8 @@ def f_fundamental(ergebnisse, gew, gew_summe, schwellen, yop, ycrumb):
 # Filterkriterium (die 3 TraderFox-Schwellen exakt erfuellt oder nicht),
 # keine weitere Score-Einmischung.
 CODE33_CACHE_TAGE = 7      # Quartalsdaten aendern sich quartalsweise -> 7-Tage-TTL
+CODE33_CACHE_VERSION = 2  # 2 = mit Ersatzreihen (2026-12-12)
+CODE33_IM_SCORE = False   # seit 2026-12-12: Code 33 nur Anzeige, siehe f_code33()
 CODE33_MAX_ABRUFE = 300    # Deckel je Lauf, wie beim Fundamental-Post-Pass
 
 def yahoo_code33(symbol, op, crumb):
@@ -457,7 +464,13 @@ def yahoo_code33(symbol, op, crumb):
     try:
         now = int(time.time())
         drei_jahre = now - 3 * 365 * 24 * 3600
-        types = "quarterlyTotalRevenue,quarterlyDilutedEPS,quarterlyNetIncome"
+        # Seit 2026-12 liefert Yahoo fuer quarterlyTotalRevenue und
+        # quarterlyDilutedEPS nur noch leere Reihen (geprueft 12.12. an NVDA,
+        # MU, SAP.DE) -> Code 33 war ueberall "nicht verfuegbar". Ersatz:
+        # quarterlyOperatingRevenue (Umsatz) und, wenn EPS fehlt, der
+        # Nettogewinn fuer Stammaktionaere (eps_ersatz="nettogewinn").
+        types = ("quarterlyTotalRevenue,quarterlyDilutedEPS,quarterlyNetIncome,"
+                 "quarterlyOperatingRevenue,quarterlyNetIncomeCommonStockholders")
         u = (f"https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/"
              f"{urllib.parse.quote(symbol)}?symbol={urllib.parse.quote(symbol)}&type={types}"
              f"&period1={drei_jahre}&period2={now}&crumb={urllib.parse.quote(crumb)}")
@@ -479,9 +492,13 @@ def yahoo_code33(symbol, op, crumb):
                 rows.append({"date": x["asOfDate"], "val": val})
             rows.sort(key=lambda row: row["date"])
             by_key[key] = rows
-        rev = by_key.get("quarterlyTotalRevenue") or []
+        rev = by_key.get("quarterlyTotalRevenue") or by_key.get("quarterlyOperatingRevenue") or []
         eps = by_key.get("quarterlyDilutedEPS") or []
-        ni = by_key.get("quarterlyNetIncome") or []
+        ni = by_key.get("quarterlyNetIncome") or by_key.get("quarterlyNetIncomeCommonStockholders") or []
+        eps_ersatz = None
+        if len(eps) < 2:
+            eps = by_key.get("quarterlyNetIncomeCommonStockholders") or ni
+            eps_ersatz = "nettogewinn"
         if len(rev) < 2 or len(ni) < 2:
             return {"verfuegbar": False}
 
@@ -560,6 +577,7 @@ def yahoo_code33(symbol, op, crumb):
             "marge_aktuell_pct": round(letzte_marge["val"] * 1000) / 10,
             "marge_basis_ausgeschlossen": marge_basis_ausgeschlossen,
             "quartal": letzte_marge["date"], "vorjahresquartal": rev_paar["vorjahr"]["date"],
+            "eps_ersatz": eps_ersatz,
         }
     except Exception:
         return None
@@ -602,12 +620,14 @@ def f_code33(ergebnisse, yop, ycrumb, schwellen, gew, gew_summe):
                 frisch = (heute - datetime.strptime(c["stand"], "%Y-%m-%d").date()).days <= CODE33_CACHE_TAGE
             except Exception:
                 frisch = False
+        if c and c.get("v") != CODE33_CACHE_VERSION:   # Eintraege vor den Ersatzreihen neu holen
+            frisch = False
         relevant = e["score"] >= schwellen["beobachten"]
         if relevant and abrufe < CODE33_MAX_ABRUFE and not frisch and ycrumb:
             d = yahoo_code33(sym, yop, ycrumb)
             time.sleep(0.15); abrufe += 1
             if d is not None:
-                c = dict(d); c["stand"] = heute.strftime("%Y-%m-%d")
+                c = dict(d); c["stand"] = heute.strftime("%Y-%m-%d"); c["v"] = CODE33_CACHE_VERSION
                 cache[sym] = c
         if c and c.get("verfuegbar"):
             verfuegbar += 1
@@ -617,11 +637,20 @@ def f_code33(ergebnisse, yop, ycrumb, schwellen, gew, gew_summe):
                 "verfuegbar", "ampel", "eps_erfuellt", "umsatz_erfuellt", "marge_erfuellt",
                 "anzahl_erfuellt", "eps_yoy_pct", "umsatz_yoy_pct", "marge_delta_pp",
                 "marge_aktuell_pct", "marge_basis_ausgeschlossen", "quartal",
-                "vorjahresquartal") if k in c}
+                "vorjahresquartal", "eps_ersatz") if k in c}
         # Score-Faktor (seit 2026-09-06, siehe Docstring). Delta gegen den
         # 0.5-Platzhalter aus dem Haupt-Loop, exakt wie f_fundamental().
+        # Seit 2026-12-12 (Paket D): Code 33 ist wieder befuellt (Ersatzreihen),
+        # zaehlt aber NICHT im Score, solange CODE33_IM_SCORE aus ist - der
+        # Faktor stand monatelang still auf neutral, ein Wiedereinschalten
+        # verschiebt alle Scores und die Forward-Kohorten. Entscheidung dazu
+        # nur nach Kohortenvergleich (statistik-skeptiker). Anzeige: canslim.py.
         c33 = e.get("code33") or {}
-        if c33.get("verfuegbar"):
+        if c33.get("verfuegbar") and not CODE33_IM_SCORE:
+            wert = 0.5
+            detail = (f"nur Anzeige ({c33.get('anzahl_erfuellt') or 0}/3, Quartal {c33.get('quartal')}) – "
+                      "zählt derzeit nicht im Score (neutral)")
+        elif c33.get("verfuegbar"):
             n_erf = c33.get("anzahl_erfuellt") or 0
             wert = n_erf / 3
             detail = (f"{n_erf}/3 Kriterien: EPS {_fmt_pct((c33.get('eps_yoy_pct') or 0)/100)}, "
@@ -2807,6 +2836,7 @@ def score_alle(limit=None):
     f_sektor_staerke(ergebnisse, etf_rang, gew, gew_summe, schwellen)
     f_fundamental(ergebnisse, gew, gew_summe, schwellen, yop, ycrumb)
     f_code33(ergebnisse, yop, ycrumb, schwellen, gew, gew_summe)
+    canslim.ergaenze(ergebnisse)          # Paket D: reine Anzeige, kein Score
     f_institutional_trend(ergebnisse, gew, gew_summe, schwellen)
     f_institutional(ergebnisse, yop, ycrumb, schwellen)
     f_underowned(ergebnisse)

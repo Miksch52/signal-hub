@@ -382,9 +382,18 @@ function kandidatHtml(k, i){
     const c = k.code33;
     h += '<div class="block"><b class="titel">Code 33</b><div class="chips">' +
       `<span class="chip ${AMPEL_KLASSE[c.ampel] || ''}">${esc(AMPEL_TEXT[c.ampel] || c.ampel || '?')}</span>` +
-      (typeof c.eps_yoy_pct === 'number' ? `<span class="chip">EPS ${pct(c.eps_yoy_pct, 0)}</span>` : '') +
+      (typeof c.eps_yoy_pct === 'number' ? `<span class="chip">${c.eps_ersatz ? 'Gewinn' : 'EPS'} ${pct(c.eps_yoy_pct, 0)}</span>` : '') +
       (typeof c.umsatz_yoy_pct === 'number' ? `<span class="chip">Umsatz ${pct(c.umsatz_yoy_pct, 0)}</span>` : '') +
       (typeof c.marge_delta_pp === 'number' ? `<span class="chip">Marge ${zahl(c.marge_delta_pp, 1)} pp</span>` : '') +
+      '</div></div>';
+  }
+
+  // CAN SLIM (O'Neil, Paket D) - reine Anzeige
+  if(k.canslim && k.canslim.buchstaben){
+    const c = k.canslim;
+    h += '<div class="block"><b class="titel">CAN SLIM ' + esc(c.erfuellt) + '/' + esc(c.bekannt) + '</b><div class="chips">' +
+      ['C','A','N','S','L','I','M'].map(b => { const x = c.buchstaben[b] || {};
+        return `<span class="chip ${x.ok === true ? 'gruen' : x.ok === false ? 'rot' : ''}" title="${esc(x.text || '')}">${b}${x.ok === null || x.ok === undefined ? ' ?' : ''}</span>`; }).join('') +
       '</div></div>';
   }
 
