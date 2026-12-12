@@ -196,6 +196,27 @@
   .gespraech-bloecke{display:grid;grid-template-columns:1fr;gap:16px}
   .sektoren{display:grid;grid-template-columns:1fr;gap:12px}
   /* Druck/PDF (wochenend-mail.yml): ohne Kopfleiste und Inhaltsleiste, Karten nicht zerreissen */
+  /* Setup-Analyse-Knopf hinter jedem Kuerzel (seit 2026-12-12), Optik wie 🔍 auf der Startseite */
+  .tkb{white-space:nowrap}
+  .tkb b{font-weight:700}
+  a.sa{display:inline-flex;align-items:center;justify-content:center;min-width:30px;min-height:30px;margin-left:3px;
+       border:1px solid var(--line);border-radius:7px;font-size:13px;text-decoration:none;vertical-align:middle}
+  a.sa:hover{background:var(--ok-bg)}
+  a.mehr{display:inline-block;margin-top:8px;font-size:13px;font-weight:600;color:var(--primary);text-decoration:none}
+  @media print{ a.sa,a.mehr{display:none} }
+  /* Teil 3: privater Teil - nur im Browser mit Gist-Token, nie in Datei oder PDF */
+  .privat{border:1.5px dashed var(--primary)}
+  .privat .eyebrow{color:var(--primary)}
+  .privat .zeile{padding:8px 0;border-top:1px solid var(--line2)}
+  .privat .zeile:first-of-type{border-top:none}
+  .privat .kopfz{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+  .privat .nm{color:var(--muted);font-size:13px}
+  .privat .werte{font-size:13px;color:var(--muted);margin-top:2px;font-variant-numeric:tabular-nums}
+  .privat blockquote{margin:6px 0 2px;padding:6px 10px;border-left:3px solid var(--primary);font-family:Georgia,serif;font-size:14.5px}
+  .privat .orig{font-size:12px;color:var(--muted2)}
+  .privat h3{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted2);margin:14px 0 2px;font-weight:700}
+  .privat h3:first-of-type{margin-top:4px}
+  @media print{ .privat.ohne-anmeldung{display:none} }
   .pdf-knopf{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-top:8px;padding:0 14px;border-radius:9px;
              border:1px solid var(--line);color:var(--primary);font-weight:600;font-size:14px;text-decoration:none}
   @media print{
@@ -229,6 +250,8 @@
 <!-- .js-Fallback fuer file:// ohne Server (gleiches Muster wie die uebrigen
      Dashboard-Daten); ueber HTTP gewinnt der fetch auf die .json. -->
 <script src="data/wochen_dossier.js" onerror="void 0"></script>
+<!-- Teil 3 (privat, seit 2026-12-12): Gist-Zugriff wie heute.html; Token nur im localStorage dieses Geraets -->
+<script src="../assets/gist-speicher.js" onerror="void 0"></script>
 <script>
 // ─── Hilfen ────────────────────────────────────────────────────────────────
 const $ = s => document.querySelector(s);
@@ -285,14 +308,25 @@ function marktlageHtml(d){
     h += '<div class="block"><b class="titel">Pivot-Lage im Universum</b><div class="chips">' +
       zEintraege.map(([k, v]) => `<span class="chip">${esc(k)}: ${esc(v)}</span>`).join('') + '</div></div>';
   }
-  return h + '</section>';
+  return h + mehr('../Minervini/Minervini Dashboard.html#tab-ampel', 'Marktampel in Markets 360') + '</section>';
 }
+
+// Kuerzel + 🔍-Knopf zur Setup-Analyse (Wunsch des Nutzers 12.12.2026: hinter
+// JEDEM Kuerzel im Bericht). setup-detail.html holt fehlende Daten selbst.
+function tkKnopf(t, name){
+  if(!t) return '';
+  const titel = 'Setup-Analyse ' + t + (name ? ' – ' + name : '');
+  return `<span class="tkb"><b class="tk">${esc(t)}</b><a class="sa" href="setup-detail.html?ticker=${encodeURIComponent(t)}" ` +
+    `title="${esc(titel)}" aria-label="${esc(titel)}">🔍</a></span>`;
+}
+// Weiterfuehrender Link am Ende einer Rubrik (Ziel-App auf Pages)
+const mehr = (href, text) => `<a class="mehr" href="${esc(href)}">${esc(text)} →</a>`;
 
 // ─── Veraenderungen zur Vorwoche ───────────────────────────────────────────
 function vergleichHtml(v){
   if(!v) return '';
   const liste = (arr, leer) => arr && arr.length
-    ? arr.map(x => typeof x === 'string' ? esc(x) : esc(x.ticker)).join(', ') : leer;
+    ? arr.map(x => typeof x === 'string' ? tkKnopf(x) : tkKnopf(x.ticker, x.name)).join(' ') : leer;
   return '<section class="karte"><div class="eyebrow">Veränderung zur Vorwoche' +
     (v.vorwoche_kw ? ` (${esc(v.vorwoche_kw)})` : '') + '</div><div class="aenderung">' +
     `<div class="sp"><b>Neu</b>${liste(v.neu, '–')}</div>` +
@@ -305,7 +339,8 @@ function vergleichHtml(v){
 function kandidatHtml(k, i){
   let h = '<article class="karte"><div class="kopf">' +
     `<div class="rang">${i + 1}</div><div class="ident">` +
-    `<div class="tick"><a href="setup-detail.html?ticker=${encodeURIComponent(k.ticker)}">${esc(k.ticker)}</a></div>` +
+    `<div class="tick"><a href="setup-detail.html?ticker=${encodeURIComponent(k.ticker)}">${esc(k.ticker)}</a>` +
+    `<a class="sa" href="setup-detail.html?ticker=${encodeURIComponent(k.ticker)}" title="Setup-Analyse ${esc(k.ticker)}" aria-label="Setup-Analyse ${esc(k.ticker)}">🔍</a></div>` +
     `<div class="nam">${esc(k.name || '')}</div></div>` +
     `<div class="score"><div class="num">${zahl(k.score, 0)}</div><div class="lbl">Score</div></div></div>`;
 
@@ -469,7 +504,8 @@ function bilanzHtml(d){
       `<div class="klein">4 Wochen <span class="${vz(x.vier_wochen_pct)}">${pz(x.vier_wochen_pct)}</span></div>` +
       `<div class="klein">${typeof x.abstand_hoch_pct === 'number' && x.abstand_hoch_pct < 0
         ? pz(-x.abstand_hoch_pct).replace('+', '') + ' unter dem 52W-Hoch' : 'am 52W-Hoch'}</div>` + kurve(x.verlauf) + '</div>').join('') +
-    '</div><div class="hinweis">Woche = Schluss gegen den letzten Schluss der Vorwoche. Kurve: rund drei Monate. Quelle: Kursspeicher (Yahoo).</div></section>';
+    '</div><div class="hinweis">Woche = Schluss gegen den letzten Schluss der Vorwoche. Kurve: rund drei Monate. Quelle: Kursspeicher (Yahoo).</div>' +
+    mehr('../Minervini/Minervini Dashboard.html#tab-technik', 'Indizes im Detail in Markets 360') + '</section>';
 }
 
 function sektorenHtml(d){
@@ -487,16 +523,19 @@ function sektorenHtml(d){
     '<div class="sektoren">' + tabelle('Stärkste Themen', r.themen) +
     ((r.schwaechste || []).length ? tabelle('Schwächste Themen', r.schwaechste) : '') + '</div>' +
     (monat ? `<div class="chips" style="margin-top:10px">${monat}</div>` : '') +
-    '<div class="hinweis">RS = Rang 0 bis 99 gegen alle Themen; Veränderung über einen Monat.</div></section>';
+    '<div class="hinweis">RS = Rang 0 bis 99 gegen alle Themen; Veränderung über einen Monat.</div>' +
+    mehr('../Rotation-Dashboard/rotation-dashboard.html', 'Alle Themen im Rotation-Dashboard') + '</section>';
 }
 
 function trichterHtml(d){
   const t = d.trichter || [];
   if(!t.length) return '';
   const maerkte = ['USA', 'Europa'];
+  const ZIEL = {'Universum':'../Trend-Screener/dashboard.html', 'Signal-Hub':'signal-hub.html',
+                'Pivot-Screener':'signal-hub.html', 'Top-Setups':'../index.html#topsetups'};
   return '<section class="karte" id="trichter"><div class="eyebrow">Der Trichter</div>' +
     '<table class="trichter"><tr><th>Stufe</th>' + maerkte.map(m => `<th>${m}</th>`).join('') + '</tr>' +
-    t.map(s => `<tr><td>${esc(s.stufe)}<small>${esc(s.erklaerung || '')}</small></td>` +
+    t.map(s => `<tr><td>${ZIEL[s.stufe] ? `<a href="${esc(ZIEL[s.stufe])}">${esc(s.stufe)}</a>` : esc(s.stufe)}<small>${esc(s.erklaerung || '')}</small></td>` +
       maerkte.map(m => `<td>${zahlDe((s.je_markt || {})[m] ?? 0)}</td>`).join('') + '</tr>').join('') +
     '</table><div class="hinweis">So viele Werte bleiben auf jeder Stufe übrig. Fällt eine Zahl ' +
     'plötzlich stark, ist meist ein Abruf ausgefallen, nicht der Markt.</div></section>';
@@ -523,7 +562,7 @@ function termineHtml(d){
         `<time>${esc(x.zeit || '–')}</time><div>${esc(x.titel)} <small>${esc(x.region || '')}` +
         `${x.hinweis ? ' · ' + esc(x.hinweis) : ''}</small></div></div>`).join('') +
       (e.length ? `<div class="termin"><time>📊</time><div>Quartalszahlen: ` + e.map(x =>
-        `<a class="tk" href="setup-detail.html?ticker=${encodeURIComponent(x.ticker)}" title="${esc(x.name || '')}">${esc(x.ticker)}</a>` +
+        tkKnopf(x.ticker, x.name) +
         (x.kandidat ? ' <span class="chip gruen">Kandidat</span>' : x.pivot ? ' <small>(Pivot)</small>' : '')).join(', ') +
         '</div></div>' : '');
     return `<div class="tag">${kopf}<div class="eintraege">${zeilen}</div></div>`;
@@ -550,17 +589,14 @@ function lageChip(l){
 }
 function tickerZelle(e){
   const name = e.name ? `<small>${esc(e.name)}</small>` : '';
-  const tk = ['kandidat', 'pivot', 'signal'].includes(e.system)
-    ? `<a class="tk" href="setup-detail.html?ticker=${encodeURIComponent(e.ticker)}">${esc(e.ticker)}</a>`
-    : `<span class="tk">${esc(e.ticker)}</span>`;
-  return tk + name;   // Name in td.n inline neben dem Ticker
+  return tkKnopf(e.ticker, e.name) + name;   // Name in td.n inline neben dem Ticker
 }
 function narrativeHtml(d){
   const n = d.narrative;
   if(!n || !(n.liste || []).length) return '';
   const li = n.liste.map(x => {
     const delta = x.foren_erwaehnungen - x.foren_vortag;
-    const tk = (x.top_ticker || []).map(t => `<b>${esc(t)}</b>`).join(', ');
+    const tk = (x.top_ticker || []).map(t => tkKnopf(t)).join(' ');
     const bsp = (x.beispiele || []).map(b => `<a href="${esc(b.link)}" target="_blank" rel="noopener noreferrer">${esc(b.titel)}</a> (${esc(b.quelle || '')})`).join(' · ');
     return `<li><div class="kopf"><b>${esc(x.narrativ)}</b><span>Foren ${esc(String(x.foren_anteil).replace('.', ','))} % · ` +
       `Schlagzeilen ${zahlDe(x.schlagzeilen)}</span></div>` +
@@ -653,18 +689,141 @@ async function ladeDossier(){
 
   $('#kw').textContent = (d.kw || '') + ' · Stand ' + zeitText(d.erstellt);
   const kands = '<section id="kandidaten">' + (d.kandidaten.length
-    ? `<div class="kandidaten">${d.kandidaten.map(kandidatHtml).join('')}</div>`
+    ? `<div class="kandidaten">${d.kandidaten.map(kandidatHtml).join('')}</div>` +
+      `<div style="margin:0 2px 14px">${mehr('kauf-review.html', 'Alle Kandidaten im Kauf-Review durchgehen')}</div>`
     : '<section class="karte"><div class="eyebrow">Kandidaten</div><div class="hinweis">Diese Woche hat keine Aktie die ' +
       'Top-Setup-Schwelle erreicht. Das ist ein Ergebnis, kein Fehler.</div></section>') + '</section>';
 
   $('#inhalt').innerHTML = kopfHtml(d) + inhaltHtml(d) + bilanzHtml(d) + marktlageHtml(d) +
+    '<section class="karte privat" id="privat" hidden></section>' +
     termineHtml(d) + gespraechHtml(d) + nachrichtenHtml(d) + sektorenHtml(d) + trichterHtml(d) + vergleichHtml(d.vergleich) + kands + datenstandHtml(d);
   $('#inhalt').hidden = false;
   // Sprungmarke (#termine usw.) erst nach dem Aufbau anfahren - vorher gibt es das Ziel noch nicht.
   if(location.hash){ const z = document.getElementById(location.hash.slice(1)); if(z) z.scrollIntoView(); }
   pdfKnopf(d);
+  ladePrivat(d);
   document.title = `📰 Wochenendausgabe ${String(d.kw || '').replace(/^\d+-/, '')}`;
 }
+// ─── Teil 3: Mein Teil (privat) ───────────────────────────────────────────
+// Seit 2026-12-12. Laedt NUR im Browser mit dem Gist-Token dieses Geraets:
+// offene Positionen und Fokusliste aus dem Daten-Gist der Hauptapp (liest nur,
+// schreibt nie), Minervini-Zitate der Woche aus dem Coach-Gist (aeltester mit
+// minervini-fortschritt.json, wie _gistWahl im Coach). Nichts davon steht in
+// wochen_dossier.json oder im PDF - der PDF-Lauf hat keinen Token.
+const P_ZAHL = x => { const n = parseFloat(x); return isFinite(n) && n > 0 ? n : null; };
+const P_FMT = (x, n = 2) => x == null ? '–' : x.toLocaleString('de-DE', {minimumFractionDigits:n, maximumFractionDigits:n});
+function pKursEuro(t){
+  const k = P_ZAHL(t.currentPrice); if(!k) return null;
+  if(!t.currency || t.currency === 'EUR') return k;
+  let r = 0; try{ r = parseFloat(localStorage.getItem('mts_eurusd') || '0'); }catch(e){}
+  return r > 1 ? k / r : null;
+}
+const pEchterStop = t => !!P_ZAHL(t.stop) && (!t.risikoSynthetisch || (t.stopHistorie || []).length > 0);
+function pBezuege(d, tk){
+  // Was die Ausgabe zu diesem Wert sagt: Zahlen naechste Woche, im Gespraech, Kandidat
+  const b = [];
+  const e = ((d.termine || {}).earnings || []).find(x => x.ticker === tk);
+  if(e) b.push(`<span class="chip gelb">Zahlen ${esc(new Date(e.datum + 'T12:00:00').toLocaleDateString('de-DE', {weekday:'short', day:'2-digit', month:'2-digit'}))}</span>`);
+  const g = d.im_gespraech || {};
+  if((g.diskutiert || []).concat(g.gelesen || []).some(x => x.ticker === tk)) b.push('<span class="chip">🔥 im Gespräch</span>');
+  if((d.kandidaten || []).some(x => x.ticker === tk)) b.push('<span class="chip gruen">Kandidat</span>');
+  return b.join(' ');
+}
+function pPositionen(d, trades){
+  const offen = (trades || []).filter(t => t && t.status === 'Offen' && !t.partialExitOf && t.ticker)
+    .sort((a, b) => (b.datum || '').localeCompare(a.datum || ''));
+  if(!offen.length) return '<h3>Offene Positionen</h3><div class="hinweis">Keine offene Position.</div>';
+  return '<h3>Offene Positionen</h3>' + offen.map(t => {
+    const stop = P_ZAHL(t.stop), kurs = pKursEuro(t), echt = pEchterStop(t);
+    const pille = !echt ? '<span class="chip rot">kein echter Stop</span>'
+      : (kurs && kurs < stop) ? '<span class="chip rot">unter Stop</span>' : '';
+    return `<div class="zeile"><div class="kopfz">${tkKnopf(t.ticker, t.name)}<span class="nm">${esc(t.name || '')}` +
+      `${t.kategorie ? ' · ' + esc(t.kategorie) : ''}${t.setupTyp ? ' · ' + esc(t.setupTyp) : ''}</span>${pille} ${pBezuege(d, t.ticker)}</div>` +
+      `<div class="werte">Einstieg ${P_FMT(P_ZAHL(t.entry))} · Stop ${echt ? P_FMT(stop) : '–'} · Kurs ${P_FMT(kurs)}` +
+      (kurs && P_ZAHL(t.entry) ? ` · <span class="${vz(kurs - P_ZAHL(t.entry))}">${pz((kurs / P_ZAHL(t.entry) - 1) * 100)}</span>` : '') + '</div></div>';
+  }).join('') + '<div class="hinweis">Kurse in Euro, wie zuletzt in der Hauptapp abgerufen.</div>';
+}
+function pFokus(d, wl, planned){
+  const liste = (wl || []).filter(w => w && w.ticker).map(w => Object.assign({}, w));
+  (planned || []).forEach(p => { if(p && p.ticker && !liste.some(w => w.ticker === p.ticker)) liste.push(Object.assign({ausPlan:true}, p)); });
+  if(!liste.length) return '<h3>Fokusliste</h3><div class="hinweis">Keine Werte auf der Fokusliste.</div>';
+  return '<h3>Fokusliste und Pläne</h3>' + liste.map(w => {
+    const einstieg = P_ZAHL(w.pivot) || P_ZAHL(w.entry), stop = P_ZAHL(w.stop);
+    const kauf = "../Maick's%20Trading%20System.html?neuerTrade=" + encodeURIComponent(w.ticker) + '&quelle=Wochenendausgabe' +
+      (w.name ? '&name=' + encodeURIComponent(w.name) : '') + (einstieg ? '&entry=' + encodeURIComponent(einstieg) : '') +
+      (stop ? '&stop=' + encodeURIComponent(stop) : '') + (w.setupTyp ? '&setup=' + encodeURIComponent(w.setupTyp) : '');
+    return `<div class="zeile"><div class="kopfz">${tkKnopf(w.ticker, w.name)}<span class="nm">${esc(w.name || '')}` +
+      `${w.setupTyp ? ' · ' + esc(w.setupTyp) : ''}${w.ausPlan ? ' · Plan' : ''}</span> ${pBezuege(d, w.ticker)}</div>` +
+      `<div class="werte">${P_ZAHL(w.pivot) ? 'Pivot' : 'Einstieg'} ${P_FMT(einstieg)} · Stop ${P_FMT(stop)}` +
+      (einstieg && stop ? ` · Stop-Abstand ${P_FMT((einstieg - stop) / einstieg * 100, 1)} %` : '') +
+      ` · <a href="${kauf}">Kauf vorbereiten</a></div></div>`;
+  }).join('');
+}
+function pZitate(d, lex){
+  const ein = ((lex || {}).eintraege || []).filter(e => e && e.text_de && ['marktkommentar', 'lebensweisheit'].includes(e.typ || 'marktkommentar'));
+  const weg = new Set(((lex || {}).geloescht || []).map(g => g.post_id));
+  const kw = /^(\d{4})-KW(\d{2})$/.exec(d.kw || '');
+  let von = '', bis = '';
+  if(kw){   // Montag bis Sonntag der Ausgabe-KW (ISO-Woche)
+    const j = +kw[1], w = +kw[2], t4 = new Date(Date.UTC(j, 0, 4));
+    const mo = new Date(t4); mo.setUTCDate(t4.getUTCDate() - ((t4.getUTCDay() + 6) % 7) + (w - 1) * 7);
+    const so = new Date(mo); so.setUTCDate(mo.getUTCDate() + 6);
+    von = mo.toISOString().slice(0, 10); bis = so.toISOString().slice(0, 10);
+  }
+  const alle = ein.filter(e => !weg.has(e.post_id)).sort((a, b) => ((b.datum || '') + (b.zeit || '')).localeCompare((a.datum || '') + (a.zeit || '')));
+  let woche = alle.filter(e => (e.datum || '').slice(0, 10) >= von && (e.datum || '').slice(0, 10) <= bis);
+  const titel = woche.length ? 'Minervini in dieser Woche' : 'Minervini zuletzt';
+  if(!woche.length) woche = alle.filter(e => e.typ === 'marktkommentar').slice(0, 1);
+  if(!woche.length) return '';
+  return `<h3>${titel}</h3>` + woche.slice(0, 6).map(e =>
+    `<blockquote>${esc(e.text_de)}</blockquote><div class="orig">${esc((e.datum || '').slice(0, 10))}` +
+    `${e.typ === 'lebensweisheit' ? ' · Lebensweisheit' : ' · zum Markt'}` +
+    (e.text_original && e.text_original !== e.text_de ? ` · Original: „${esc(e.text_original)}“` : '') + '</div>').join('') +
+    '<div class="hinweis">Aus dem eigenen Minervini-Lexikon (Coach).</div>';
+}
+async function pLexikon(G){
+  try{
+    const liste = await G.gh('/gists?per_page=100');
+    const g = (liste || []).filter(x => x.files && x.files['minervini-fortschritt.json'])
+      .sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''))[0];
+    if(!g) return null;
+    const voll = await G.gh('/gists/' + g.id);
+    const roh = await G.dateiInhalt(voll.files['minervini-fortschritt.json']);
+    return (JSON.parse(roh || '{}') || {}).lexikon || null;
+  }catch(e){ return null; }
+}
+async function ladePrivat(d){
+  const host = document.getElementById('privat');
+  const G = window.MtsGist;
+  if(!host) return;
+  const kopf = '<div class="eyebrow">🔒 Mein Teil · nur auf diesem Gerät</div>';
+  if(!G || !G.token()){
+    host.classList.add('ohne-anmeldung');
+    host.innerHTML = kopf + '<div class="hinweis">Positionen, Fokusliste und Minervini-Zitate erscheinen hier, sobald auf diesem Gerät ' +
+      'der Gist-Token hinterlegt ist (einmal im <a href="../privat.html?seite=trainingsplan">Trainingsplan</a> anmelden). ' +
+      'Sie stehen nie in der öffentlichen Ausgabe oder im PDF.</div>';
+    host.hidden = false;
+    return;
+  }
+  host.innerHTML = kopf + '<div class="hinweis">Lädt aus dem Gist …</div>';
+  host.hidden = false;
+  try{
+    const [g, lex] = await Promise.all([G.lade(), pLexikon(G)]);
+    let p = {}; try{ p = JSON.parse(await G.dateiInhalt(g.files[G.HAUPTDATEI]) || '{}'); }catch(e){}
+    const daten = p.data || p;
+    host.innerHTML = kopf + pPositionen(d, daten.trades) + pFokus(d, daten.watchlist, daten.planned) + pZitate(d, lex) +
+      `<div class="hinweis">Nur gelesen, nichts wird geändert. ${mehr('../heute.html', 'Zur Fokus-Ansicht Heute')}</div>`;
+    const nav = document.querySelector('nav.inhalt');
+    if(nav && !nav.querySelector('a[href="#privat"]')){
+      const a = document.createElement('a'); a.href = '#privat'; a.textContent = 'Mein Teil';
+      nav.insertBefore(a, nav.children[2] || null);
+    }
+  }catch(e){
+    host.innerHTML = kopf + `<div class="hinweis">${e && e.status === 401 ? 'Der gespeicherte Gist-Token wird abgelehnt. Im Trainingsplan neu anmelden.'
+      : 'Keine Verbindung zum Daten-Gist.'}</div>`;
+  }
+}
+
 // PDF der Ausgabe (seit 2026-12-12, wochenend-mail.yml): Knopf nur, wenn das
 // PDF zur gezeigten KW gehoert - kurz nach dem Erstellen gibt es es noch nicht.
 async function pdfKnopf(d){
