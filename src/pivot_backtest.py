@@ -60,6 +60,22 @@ siehe log_heute()) und erst auswertbar, sobald der Chart tatsaechlich 78
 Kalendertage nach dem Signal erreicht (frueher waere der Hold-Vergleich
 unfair fruehzeitig abgeschnitten).
 
+Top-10-Forward-Test (seit 2026-12-12, Design mit dem statistik-skeptiker):
+log_heute() schreibt je ARMED/BREAKOUT-Eintrag die Felder aus top10.log_felder()
+(pflicht_ok, pflicht_fehlt, top10_rang, rang_unter_bestanden, score, rs_rating,
+CAN SLIM, Abstand, Stop, Marktampel, Konfluenz, top_setup) plus "erstsignal"
+(Ticker seit ERST_PAUSE_TAGE nicht im Logbuch) und "top10_erstaufnahme" (seit
+ERST_PAUSE_TAGE nicht in der Top 10) sowie kursquelle/universum_stand. Gezaehlt
+wird nur auf Erstsignalen bzw. Erstaufnahmen - ein Wert, der wochenlang in der
+Top 10 steht, ergaebe sonst Dutzende fast deckungsgleiche Episoden.
+HAUPTVERGLEICH (vorab festgelegt): TOP10_B_pflicht_ok gegen TOP10_B_pflicht_nein,
+4W, Index-Vorsprung, kohorten_test mit --varianten 3. A (Top 10 gegen Rest) und
+C (Rang 1-10 gegen Rang > 10 unter den Bestandenen, prueft die Score-Reihenfolge)
+nur als Nebenvergleiche, je Markt getrennt (sonst misst man Europa gegen USA).
+Bei mehreren Laeufen je Handelstag zaehlt der erste geloggte Rang. Frueheste
+Bewertung 4W: Mitte Mai 2027 (126 Tage Signalspanne + 21 Tage Reife). Reine
+Messung - die Top 10 bleibt Anzeige, bis der Skeptiker "belegt" sagt.
+
 Ausgabe: data/pivot_backtest.json (+ Konsolentabelle).
 """
 
@@ -69,11 +85,19 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 import exit_simulation
+import top10
 import index_vergleich
 import pfade
 import pivot
 
 HORIZONTE = [("4W", 20), ("8W", 40), ("12W", 60)]   # Forward-Fenster in Handelstagen
+# Top-10-Forward-Test (seit 2026-12-12), siehe Modul-Docstring
+ERST_PAUSE_TAGE = 30          # ~21 Handelstage ohne Eintrag -> naechster gilt als Erstsignal
+KURSQUELLE = "eigenabruf"     # wird mit Kursspeicher-Schritt 3b "kursspeicher"
+TOP10_HAUPTVERGLEICH = {"kohorten": ["TOP10_B_pflicht_ok", "TOP10_B_pflicht_nein"], "horizont": "4W",
+                        "kennzahl": "edge_idx_pct", "varianten": 3, "log_start": "2026-12-12",
+                        "frueheste_bewertung": "2027-05-15"}
+TOP10_MAERKTE = ("USA", "Europa")
 DUBLETTEN = 0   # vom letzten evaluate() herausgefilterte Dubletten (seit 2026-10-04)
 RETRO_STEP = 2                                       # jeden 2. Tag (weniger Autokorrelation)
 GATE_GRUENDE = {"kein Aufwaertstrend (Stage 2)", "zu wenig Historie"}
@@ -390,6 +414,77 @@ def _underowned_map():
     return out
 
 
+def _top10_vorbereitung(daten, lb, heute):
+    """Messfelder je Ticker (top10.log_felder) und letzte Logdaten fuer die
+    Erstsignal-/Erstaufnahme-Pruefung. Fehler stoppen das Logbuch nie."""
+    t10 = {}
+    try:
+        signals = json.load(open(pfade.SIGNALS_JSON, encoding="utf-8"))
+        ts_pfad = os.path.join(pfade.DATA, "top_setups.json")
+        ts = json.load(open(ts_pfad, encoding="utf-8")) if os.path.exists(ts_pfad) else None
+        t10 = top10.log_felder(signals, daten, ts)
+    except Exception as ex:
+        print(f"  ! Top-10-Felder nicht verfuegbar ({ex}) -> Eintraege ohne Top-10-Felder.")
+    letzte = {"alle": {}, "top10": {}}
+    for e in lb:
+        tk, d = e.get("ticker"), e.get("datum") or ""
+        if not tk or d >= heute:      # heutige Laeufe nicht als "frueher" zaehlen
+            continue
+        letzte["alle"][tk] = max(letzte["alle"].get(tk, ""), d)
+        if e.get("top10_rang"):
+            letzte["top10"][tk] = max(letzte["top10"].get(tk, ""), d)
+    letzte["heute"] = heute
+    try:
+        u = json.load(open(os.path.join(pfade.DATA, "universum.json"), encoding="utf-8"))
+        letzte["universum_stand"] = u.get("stand")
+    except Exception:
+        letzte["universum_stand"] = None
+    return t10, letzte
+
+
+def _erst(letzte_datum, heute):
+    if not letzte_datum:
+        return True
+    try:
+        return (datetime.strptime(heute, "%Y-%m-%d") - datetime.strptime(letzte_datum, "%Y-%m-%d")).days > ERST_PAUSE_TAGE
+    except ValueError:
+        return True
+
+
+def _top10_eintrag(t10, letzte, ticker):
+    f = t10.get(ticker)
+    if not f:
+        return {}
+    heute = letzte["heute"]
+    return {**f,
+            "erstsignal": _erst(letzte["alle"].get(ticker), heute),
+            "top10_erstaufnahme": bool(f.get("top10_rang")) and _erst(letzte["top10"].get(ticker), heute),
+            "kursquelle": KURSQUELLE, "universum_stand": letzte.get("universum_stand")}
+
+
+def top10_kohorten(e):
+    """Kohorten-Labels des Top-10-Forward-Tests fuer einen Logbuch-Eintrag."""
+    pf = e.get("pflicht_ok")
+    if pf is None:
+        return []
+    m = e.get("markt") if e.get("markt") in TOP10_MAERKTE else "andere"
+    aus = []
+    if e.get("erstsignal"):
+        aus.append("TOP10_B_pflicht_ok" if pf else "TOP10_B_pflicht_nein")
+        if pf:
+            aus.append(f"TOP10_C_rang1_10_{m}" if e.get("top10_rang") else f"TOP10_C_rang11plus_{m}")
+        if not e.get("top10_rang"):
+            aus.append(f"TOP10_A_rest_{m}")
+    if e.get("top10_erstaufnahme"):
+        aus.append(f"TOP10_A_top10_{m}")
+    return aus
+
+
+TOP10_STATI = ("TOP10_B_pflicht_ok", "TOP10_B_pflicht_nein") + tuple(
+    f"TOP10_{k}_{m}" for m in TOP10_MAERKTE + ("andere",)
+    for k in ("A_top10", "A_rest", "C_rang1_10", "C_rang11plus"))
+
+
 def log_heute():
     if not os.path.exists(pfade.PIVOT_JSON):
         print("Keine pivot.json -> nichts zu loggen.")
@@ -401,6 +496,7 @@ def log_heute():
     uo_map = _underowned_map()
     heute = datetime.now().strftime("%Y-%m-%d")
     lb = _logbuch_load()
+    t10, ersts = _top10_vorbereitung(daten, lb, heute)
     # Doppel-Pruefung ueber den belegten Handelstag statt das Schreibdatum
     # (seit 2026-10-04, siehe index_vergleich.logbuch_schluessel): Sa-, So- und
     # Mo-Lauf sehen dieselben Freitagskurse und legen nur EINEN Eintrag an.
@@ -469,8 +565,13 @@ def log_heute():
             # SEPA-Feldern oben).
             "uo_zufluss": uo_map.get(e.get("ticker"), (None, None))[0],
             "uo_pctl": uo_map.get(e.get("ticker"), (None, None))[1],
+            # Top-10-Forward-Test (seit 2026-12-12), siehe Modul-Docstring
+            **_top10_eintrag(t10, ersts, e.get("ticker")),
             "realisiert": None,        # wird von --evaluate gefuellt
         })
+        if (t10.get(e.get("ticker")) or {}).get("top10_rang"):
+            ersts["top10"][e.get("ticker")] = heute
+        ersts["alle"][e.get("ticker")] = heute
         neu += 1
     # Aufbewahrung nach ALTER statt nach Eintragszahl (seit 2026-09-13). Die
     # fruehere Kappe "lb[-N:]" skalierte mit der Treffermenge: bei ~417
@@ -610,13 +711,13 @@ def evaluate():
         )
     ) + ("BREAKOUT_ft_ok", "BREAKOUT_ft_schwach")   # Folgevolumen nur bei Ausbruechen sinnvoll
     eimer = {s: {h: [] for h, _ in HORIZONTE}
-             for s in basis_stati + qual_stati + earn_stati + exit_stati + sepa_stati}
+             for s in basis_stati + qual_stati + earn_stati + exit_stati + sepa_stati + TOP10_STATI}
     # Parallelstruktur fuer den Index-Vorsprung, gleiche Schluessel (siehe
     # _ablegen). Die beiden exit_-Kohorten bleiben bewusst leer: sie messen
     # gegen einen festen Stichtag, ihr Index-Bezug steckt in score_backtest.py
     # (strategie_sim.vs_index) und waere hier eine andere Rechnung.
     eimer_edge = {s: {h: [] for h, _ in HORIZONTE}
-                  for s in basis_stati + qual_stati + earn_stati + exit_stati + sepa_stati}
+                  for s in basis_stati + qual_stati + earn_stati + exit_stati + sepa_stati + TOP10_STATI}
     # Einzelfaelle (seit 2026-08): dieselben Belege wie eimer, aber ticker-
     # scharf statt aggregiert - Basis fuer die "Fundstellen"-Ansicht im
     # Backtest-Report (dashboard.html hat sonst keinen Zugriff auf das lokale,
@@ -739,6 +840,9 @@ def evaluate():
         ft = e.get("follow_through_vol")
         if ft is not None and e["status"] == "BREAKOUT":
             lege("BREAKOUT_ft_ok" if ft >= pivot.FT_VOL_MIN else "BREAKOUT_ft_schwach")
+        # Top-10-Forward-Test (seit 2026-12-12): nur Erstsignale/Erstaufnahmen
+        for label in top10_kohorten(e):
+            lege(label)
 
         # Exit-Regel-Backtest: einmalig berechnen und dauerhaft im Logbuch-
         # Eintrag cachen (wie "realisiert") - kein erneutes Nachrechnen bei
@@ -771,6 +875,12 @@ def evaluate():
             "uo_zufluss": uo, "uo_pctl": e.get("uo_pctl"),
             "kontraktionen_hl": kt_hl, "eng_hl_pct": ep_hl,
             "kontraktion_vol_verh": vk,
+            # je Horizont (seit 2026-12-12, Rat des Skeptikers): edge_idx_pct oben gilt nur
+            # fuer den laengsten erreichten Horizont
+            "fenster_edge": {h: round(ed * 100, 2) for h, _, ed in erreicht if ed is not None},
+            "markt": e.get("markt"),
+            **{k: e.get(k) for k in ("pflicht_ok", "top10_rang", "rang_unter_bestanden", "top10_bestanden_n", "erstsignal",
+                    "top10_erstaufnahme", "marktampel", "score", "rs_rating", "kursquelle")},
         })
 
         # Archiv fortschreiben. Der Eintrag wird bei jedem Lauf ueberschrieben,
@@ -793,6 +903,11 @@ def evaluate():
             "kontraktion_vol_verh": vk,
             "tt_pass": tt, "inst_trend": it,
             "follow_through_vol": e.get("follow_through_vol"),
+            # Top-10-Felder (seit 2026-12-12) auch im Archiv, damit spaetere Rohtests
+            # ueber mehr als 120 Tage moeglich sind
+            "markt": e.get("markt"),
+            **{k: e.get(k) for k in ("pflicht_ok", "top10_rang", "rang_unter_bestanden", "top10_bestanden_n", "erstsignal",
+                    "top10_erstaufnahme", "marktampel", "score", "rs_rating", "kursquelle")},
         }
 
     episoden_archiv = set(erster_schluessel)
@@ -987,6 +1102,7 @@ def main():
         bestand["forward_einzelfaelle"] = einzelfaelle
         bestand["forward_stand"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
         bestand["forward_dubletten_gefiltert"] = DUBLETTEN
+        bestand["top10_test"] = TOP10_HAUPTVERGLEICH
         _schreibe_backtest(bestand)
         if fr:
             _druck_tabelle("=== FORWARD realisiert (unverzerrt, reift ueber Zeit) ===", fr)
