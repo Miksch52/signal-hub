@@ -27,6 +27,10 @@ DATEN_13F = os.path.join(PROJEKT, "daten-13f")
 INSTITUTIONAL_13F = os.path.join(DATEN_13F, "institutional_13f.json")
 LOKAL = os.path.expanduser("~/Library/Application Support/SignalHub")  # Caches/State (lokal)
 
+# Depot-Treffer des Laufs (seit 2026-12-12): Ticker offener Positionen, NUR fuer notify.py.
+# Bewusst ausserhalb von data/ - nichts davon darf in oeffentliche Dateien (Pages, R2 _deploy).
+DEPOT_INTERN = os.path.join(LOKAL, "depot_treffer.json")
+
 os.makedirs(DATA, exist_ok=True)
 os.makedirs(LOKAL, exist_ok=True)
 

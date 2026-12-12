@@ -177,6 +177,9 @@
   .summary button{margin-top:6px;padding:11px 20px;border-radius:10px;border:1px solid var(--line);
                   background:var(--card);font-size:13px;font-weight:700;cursor:pointer;min-height:44px}
 </style>
+<!-- 📌 im Depot nur im eigenen Browser (seit 2026-12-12, assets/depot-markierung.js) -->
+<script src="/assets/gist-speicher.js" onerror="void 0"></script>
+<script src="/assets/depot-markierung.js" onerror="void 0"></script>
 </head>
 <body>
 <header>
@@ -540,6 +543,7 @@ function init() {
   document.getElementById('actionbar').style.display = 'flex';
   ladeRotationLeaderMap();
   render();
+  if (window.MtsDepot) MtsDepot.markiere(d.setups, render);   // 📌 nur aus dem Gist (seit 2026-12-12)
 }
 
 function zeigeLeer(gatedOnly) {

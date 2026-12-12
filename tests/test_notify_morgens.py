@@ -62,6 +62,8 @@ def test_staerkste_kandidaten_max_n_und_leere_datei():
 def test_earnings_depot_zeilen():
     with tempfile.TemporaryDirectory() as td:
         pfade.PIVOT_JSON = os.path.join(td, "pivot.json")
+        pfade.DEPOT_INTERN = os.path.join(td, "depot_treffer.json")
+        json.dump({"ticker": ["AMZN", "GOOG", "SAP", "NFLX"]}, open(pfade.DEPOT_INTERN, "w"))
         _pivot_treffer_schreiben([
             {"ticker": "AMZN", "im_depot": True, "earnings": {"status": "termin", "tage": 3}},
             {"ticker": "GOOG", "im_depot": True, "earnings": {"status": "termin", "tage": 25}},   # ausserhalb Fenster

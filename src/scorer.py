@@ -1273,6 +1273,18 @@ def fremdtext(text, laenge=None):
     return t[:laenge] if laenge else t
 
 
+def schreibe_depot_intern(ticker):
+    """Depot-Treffer nur fuer notify.py (pfade.DEPOT_INTERN, ausserhalb von data/).
+    Immer schreiben, auch leer, damit kein alter Stand liegen bleibt."""
+    try:
+        os.makedirs(os.path.dirname(pfade.DEPOT_INTERN), exist_ok=True)
+        with open(pfade.DEPOT_INTERN, "w", encoding="utf-8") as f:
+            json.dump({"erstellt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                       "ticker": sorted(set(ticker))}, f)
+    except Exception as e:
+        print(f"Depot-Treffer nicht geschrieben: {e}")
+
+
 def depot_match(name, depot_namen):
     """True, wenn alle signifikanten Tokens der kuerzeren Seite enthalten sind
     (strikter als bloss ein gemeinsames Wort -> keine ETF-Fehltreffer)."""
@@ -2633,6 +2645,7 @@ def score_alle(limit=None):
     profil_neu = 0
     depot_aktiv = depot_cfg.get("aktiv") or bool(os.environ.get("SIGNALHUB_DEPOT_NAMEN"))
     depot_namen = lade_depot_namen(depot_cfg.get("datei", "../mts_data.json")) if depot_aktiv else []
+    depot_ticker = []
     if depot_namen:
         print(f"Depot-Abgleich: {len(depot_namen)} offene Positionen")
     yop, ycrumb = yahoo_crumb()
@@ -2780,10 +2793,13 @@ def score_alle(limit=None):
                 earnings_info = ({"status": "termin", "datum": ed, "tage": _tage(ed)}
                                  if ed and _tage(ed) >= 0 else {"status": "kein_termin"})
 
-        im_depot = False
+        # Depot-Abgleich (seit 2026-12-12 nicht mehr in signals.json - die Datei ist
+        # oeffentlich): nur intern fuer notify.py, Anzeige im Browser aus dem Gist
+        # (assets/depot-markierung.js).
         if depot_namen:
             nm = meta.get("longName") or meta.get("shortName") or rohname or ticker
-            im_depot = depot_match(nm, depot_namen)
+            if depot_match(nm, depot_namen):
+                depot_ticker.append(ticker)
 
         ergebnisse.append({
             "_tt_kriterien": tt_benannt,
@@ -2810,7 +2826,6 @@ def score_alle(limit=None):
             "minervini_5080": gap80_info,
             "klimax_warnung": klimax_warnung,
             "short_kandidat": short_kandidat,
-            "im_depot": im_depot,
             "rs_gewichtet": round(rs_gew, 3) if rs_gew is not None else None,
             # unGErundeter RS-Faktorwert fuer den Pool-Rang-Post-Pass
             # (f_rs_pool_rang entfernt das Feld wieder, bleibt nicht im JSON)
@@ -2899,6 +2914,7 @@ def score_alle(limit=None):
         "feld_abdeckung": feld_abdeckung.messen(ergebnisse),
         "treffer": ergebnisse,
     }
+    schreibe_depot_intern(depot_ticker)
     pfade.schreibe_json_atomar(pfade.SIGNALS_JSON, out,
                                ensure_ascii=False, separators=(",", ":"))
 

@@ -88,7 +88,6 @@ def auswerten(limit=None, armed_schwelle=0, cheat_aktiv=True):
             "preis": t.get("preis"),
             "currency": t.get("currency"),
             "score": t.get("score"),           # bestehender Stage-2-Score (Referenz)
-            "im_depot": t.get("im_depot"),
             "earnings": t.get("earnings"),
             "pivot_status": st,
             **{k: p[k] for k in p if k not in ("status",)},
