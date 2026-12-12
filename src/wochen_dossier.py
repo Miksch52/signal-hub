@@ -83,6 +83,12 @@ HOCH_BARS = 252            # 52 Wochen
 SCHWAECHSTE_THEMEN = 3
 MAX_EARNINGS = 15          # Quartalszahlen der Woche: Kandidaten zuerst, dann Pivot, dann Rest
 BERLIN = ZoneInfo("Europe/Berlin")
+# Ab wann (UTC) ein Tagesbar als abgeschlossen gilt (seit 2026-12-12): KW 50
+# entstand Sa 00:55 aus einem Kursspeicher-Stand von Fr 19:12 Berlin - die
+# US-Indizes standen mitten im Handel. 21:30 UTC liegt nach dem US-Schluss
+# (Winter 21:00, Sommer 20:00 UTC), 16:45 UTC nach dem STOXX-Schluss.
+SCHLUSS_UTC = {"^GSPC": (21, 30), "^IXIC": (21, 30), "^STOXX": (16, 45)}
+US_SCHLUSS_UTC = (21, 30)
 
 TT_NAMEN = {
     "stage2_trend": "Stage-2-Trend",
@@ -360,9 +366,21 @@ def _kw_von(tag):
     return datetime.fromisoformat(tag).isocalendar()[:2]
 
 
-def wochenbilanz(index_reihen):
+def _nach_schluss(tag, lauf, schluss_utc):
+    """True, wenn der Lauf `lauf` (datetime) nach dem Handelsschluss von `tag`
+    (ISO-Datum) lag. Unbekannter Lauf -> True (nichts wegwerfen)."""
+    if lauf is None:
+        return True
+    h, m = schluss_utc
+    grenze = datetime.fromisoformat(tag).replace(hour=h, minute=m, tzinfo=timezone.utc)
+    return lauf >= grenze
+
+
+def wochenbilanz(index_reihen, lauf=None):
     """Je Index: letzter Schluss, Woche (gegen den letzten Schluss der Vorwoche),
-    4 Wochen (20 Handelstage), Abstand zum 52W-Hoch, Kurve der letzten ~3 Monate."""
+    4 Wochen (20 Handelstage), Abstand zum 52W-Hoch, Kurve der letzten ~3 Monate.
+    `lauf` = Zeit des Kursspeicher-Laufs: ein Bar, der damals noch nicht
+    geschlossen war, zaehlt nicht (sonst stuende ein Tageskurs als Schluss da)."""
     werte = (index_reihen or {}).get("werte") or {}
     aus = []
     for sym, name in INDEX_NAMEN.items():
@@ -370,9 +388,14 @@ def wochenbilanz(index_reihen):
         tage, schluss = r.get("d") or [], r.get("c") or []
         if not tage or len(tage) != len(schluss):
             continue
+        hoch_reihe = r.get("h") or schluss
+        if not _nach_schluss(tage[-1], lauf, SCHLUSS_UTC.get(sym, US_SCHLUSS_UTC)):
+            tage, schluss, hoch_reihe = tage[:-1], schluss[:-1], hoch_reihe[:-1]
+            if not tage:
+                continue
         letzte_kw = _kw_von(tage[-1])
         vor = [i for i, t in enumerate(tage) if _kw_von(t) < letzte_kw]
-        hochs = [x for x in (r.get("h") or schluss)[-HOCH_BARS:] if isinstance(x, (int, float))]
+        hochs = [x for x in hoch_reihe[-HOCH_BARS:] if isinstance(x, (int, float))]
         hoch = max(hochs) if hochs else None
         aus.append({
             "symbol": sym, "name": name, "datum": tage[-1], "schluss": schluss[-1],
@@ -425,6 +448,32 @@ def systemstand(d):
                         for m, v in (letzter.get("maerkte") or {}).items() if isinstance(v, dict)},
         } if letzter else None,
     }
+
+
+def _kursspeicher_lauf(d):
+    status = d.get("kursspeicher_status")
+    letzter = status[-1] if isinstance(status, list) and status else {}
+    return parse_zeit(letzter.get("lauf"))
+
+
+def bereitschaft(d, jetzt):
+    """Gruende, warum die Ausgabe noch NICHT entstehen sollte (leer = bereit).
+    Kursspeicher und Stammdaten-Verzeichnis muessen nach dem US-Schluss des
+    letzten Handelstags (Mo-Fr bis heute) erneuert worden sein - sonst fehlen
+    Freitags-Schlusskurse bzw. der Trend-Screener-Lauf von Fr 23:07."""
+    tag = jetzt.astimezone(BERLIN).date()
+    while tag.weekday() >= 5:
+        tag -= timedelta(days=1)
+    h, m = US_SCHLUSS_UTC
+    grenze = datetime(tag.year, tag.month, tag.day, h, m, tzinfo=timezone.utc)
+    gruende = []
+    lauf = _kursspeicher_lauf(d)
+    if lauf is None or lauf < grenze:
+        gruende.append(f"Kursspeicher-Lauf {lauf.isoformat() if lauf else 'fehlt'} liegt vor dem US-Schluss {tag}")
+    stand = parse_zeit((d.get("universum") or {}).get("stand"))
+    if stand is None or stand < grenze:
+        gruende.append(f"Stammdaten-Verzeichnis {stand.isoformat() if stand else 'fehlt'} liegt vor dem US-Schluss {tag}")
+    return gruende
 
 
 def handelswoche(d, jetzt):
@@ -511,7 +560,7 @@ def baue_dossier(d, vorwoche=None, jetzt=None, warn_tage=EARNINGS_WARN_TAGE_STAN
         "ausgabe": "Wochenendausgabe",
         "hinweis": "Faktenlage aus den MTS-Engines, keine Kauf- oder Verkaufsempfehlung.",
         "marktlage": marktlage(d),
-        "wochenbilanz": wochenbilanz(d.get("index_reihen")),
+        "wochenbilanz": wochenbilanz(d.get("index_reihen"), _kursspeicher_lauf(d)),
         "trichter": trichter(d),
         "system": systemstand(d),
         "termine": termine(d, jetzt),
@@ -536,12 +585,20 @@ def schreibe(dossier, pfad_json):
         f.write("window.WOCHEN_DOSSIER_DATA = " + txt + ";\n")
 
 
+def fremdtext_kurz(s, n=300):
+    return " ".join(str(s).split())[:n]
+
+
 def push_text(dossier):
     maerkte = dossier["marktlage"]["maerkte"]
     ampeln = " · ".join(f"{m} {v.get('ampel') or '?'}" for m, v in maerkte.items())
     k = dossier["kandidaten"]
     titel = f"📰 Wochenendausgabe {dossier['kw'].split('-')[1]}: {len(k)} Kandidaten"
+    if dossier.get("berichtigung"):
+        titel = "Berichtigt: " + titel
     zeilen = [f"Ampel: {ampeln}" if ampeln else "Ampel: unbekannt"]
+    if dossier.get("berichtigung"):
+        zeilen.insert(0, "Berichtigung: " + dossier["berichtigung"])
     bilanz = " · ".join(f"{b['name']} {b['woche_pct']:+.1f} %" for b in dossier.get("wochenbilanz") or []
                         if isinstance(b.get("woche_pct"), (int, float)))
     if bilanz:
@@ -588,9 +645,18 @@ def main():
     ap.add_argument("--push", action="store_true", help="ntfy-Push senden")
     ap.add_argument("--dry-run", action="store_true", help="nichts schreiben, nur Zusammenfassung")
     ap.add_argument("--ohne-netz", action="store_true", help="keine Schlagzeilen abrufen")
+    ap.add_argument("--pruefe-bereit", action="store_true",
+                    help="nur pruefen, ob die Grundlagen nach dem US-Schluss erneuert wurden (Ausgabe bereit=ja/nein)")
+    ap.add_argument("--berichtigung", help="Ausgabe als Berichtigung kennzeichnen (Text erscheint in Seite, Push, Mail)")
     a = ap.parse_args()
 
     d = lade_alle(a.basis)
+    if a.pruefe_bereit:
+        gruende = bereitschaft(d, datetime.now(timezone.utc))
+        for g in gruende:
+            print("noch nicht bereit:", g)
+        print("bereit=" + ("nein" if gruende else "ja"))
+        return 0
     if not d.get("top_setups"):
         print("Wochen-Dossier: top_setups.json fehlt - nichts zu tun.")
         return 1
@@ -610,6 +676,8 @@ def main():
         gespraech = im_gespraech.sammle(d)
     dossier = baue_dossier(d, vorwoche, warn_tage=earnings_warn_tage(), schlagzeilen=news,
                            im_gespraech=gespraech)
+    if a.berichtigung:
+        dossier["berichtigung"] = fremdtext_kurz(a.berichtigung)
     if vorwoche and vorwoche.get("kw") == dossier["kw"]:
         # Zweiter Lauf in derselben KW: Vergleich gegen sich selbst waere leer
         dossier["vergleich"] = vorwoche.get("vergleich")

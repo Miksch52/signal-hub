@@ -422,6 +422,7 @@ function kopfHtml(d){
     `<section class="karte"><div class="eyebrow">Aufmacher</div><div class="aufmacher">${esc(aufmacher)}</div>` +
     (bilanz ? `<div class="unterzeile">Die Woche: ${bilanz}</div>` : '') +
     (pause.length && n ? `<div class="unterzeile">${n} Kandidat${n === 1 ? '' : 'en'} stehen trotzdem auf der Liste, zur Beobachtung.</div>` : '') +
+    (d.berichtigung ? `<div class="warnbox"><b>Berichtigte Ausgabe:</b> ${esc(d.berichtigung)}</div>` : '') +
     '</section>';
 }
 
