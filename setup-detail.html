@@ -984,7 +984,7 @@ function code33Card(c){
   const pctTxt = v => v==null ? '–' : (v>0?'+':'') + v.toFixed(1).replace('.',',') + '%';
   const ppTxt = v => v==null ? '–' : (v>0?'+':'') + v.toFixed(1).replace('.',',') + ' Pp.';
   const teile = [
-    [c.eps_erfuellt, `EPS ${pctTxt(c.eps_yoy_pct)} ggü. Vorjahresquartal (Schwelle &gt;40%)`],
+    [c.eps_erfuellt, `${c.eps_ersatz?'Nettogewinn':'EPS'} ${pctTxt(c.eps_yoy_pct)} ggü. Vorjahresquartal (Schwelle &gt;40%)`],
     [c.umsatz_erfuellt, `Umsatz ${pctTxt(c.umsatz_yoy_pct)} ggü. Vorjahresquartal (Schwelle &gt;7%)`],
     [c.marge_erfuellt, `Nettomarge ${ppTxt(c.marge_delta_pp)} ggü. 2-3 Quartale zuvor (Schwelle &gt;2 Pp.)`
       + ((c.marge_basis_ausgeschlossen||[]).length ? ` · Verlustquartal ${c.marge_basis_ausgeschlossen.map(d=>d.split('-').reverse().join('.')).join(', ')} als Basis ausgeschlossen (einmaliger Sonderverlust)` : '')],
@@ -2209,7 +2209,7 @@ function saeuleSubstanz(t){
   const f = (t.faktoren && t.faktoren.fundamental) || {};
   const ampel = n!=null ? (n===3?'gruen':n>=1?'gelb':'rot') : (f.ampel || 'na');
   const zeilen = [
-    dzeile('EPS ggü. Vorjahr', c.eps_yoy_pct!=null ? (c.eps_yoy_pct>0?'+':'')+dzahl(c.eps_yoy_pct)+' %' : '—',
+    dzeile(c.eps_ersatz ? 'Nettogewinn ggü. Vorjahr' : 'EPS ggü. Vorjahr', c.eps_yoy_pct!=null ? (c.eps_yoy_pct>0?'+':'')+dzahl(c.eps_yoy_pct)+' %' : '—',
            c.eps_erfuellt ? 'gruen' : (c.eps_yoy_pct!=null?'gelb':null)),
     dzeile('Umsatz ggü. Vorjahr', c.umsatz_yoy_pct!=null ? (c.umsatz_yoy_pct>0?'+':'')+dzahl(c.umsatz_yoy_pct)+' %' : '—',
            c.umsatz_erfuellt ? 'gruen' : (c.umsatz_yoy_pct!=null?'gelb':null)),
@@ -2922,7 +2922,7 @@ function skPunkte(){
     wert: c.verfuegbar ? `C33 ${c.anzahl_erfuellt}/3` : roe!=null ? `ROE ${skZ(roe*100,0)} %` : '—',
     unter: c.verfuegbar ? (roe!=null ? `ROE ${skZ(roe*100,0)} %` : (SK.fxGeladen ? 'ROE fehlt' : 'ROE lädt …'))
          : fx && fx.profitMargins!=null ? `ohne Code 33 · Marge ${skZ(fx.profitMargins*100,0)} %` : (SK.fxGeladen ? 'ohne Code 33' : 'ROE lädt …'),
-    details: [c.verfuegbar ? `Code 33 (${c.quartal||''}): EPS ${c.eps_yoy_pct==null ? 'aus Verlust/ohne YoY' : skZ(c.eps_yoy_pct,0)+' %'}, Umsatz ${skZ(c.umsatz_yoy_pct,0)} %, Marge ${skZ(c.marge_aktuell_pct,1)} % (${c.marge_delta_pp>0?'+':''}${skZ(c.marge_delta_pp,1)} Pp.)` : 'Keine Code-33-Daten.',
+    details: [c.verfuegbar ? `Code 33 (${c.quartal||''}): ${c.eps_ersatz?'Gewinn':'EPS'} ${c.eps_yoy_pct==null ? 'aus Verlust/ohne YoY' : skZ(c.eps_yoy_pct,0)+' %'}, Umsatz ${skZ(c.umsatz_yoy_pct,0)} %, Marge ${skZ(c.marge_aktuell_pct,1)} % (${c.marge_delta_pp>0?'+':''}${skZ(c.marge_delta_pp,1)} Pp.)` : 'Keine Code-33-Daten.',
               roe!=null ? `Eigenkapitalrendite ${skZ(roe*100,1)} % (Minervini: ab 17 %)` : null,
               fx && fx.profitMargins!=null ? `Nettomarge 12 Monate ${skZ(fx.profitMargins*100,1)} %` : null].filter(Boolean)});
   P.forEach(x => { const e = SK_EDGE[x.id] ? skEdge(x.id) : ''; if(e) x.edge = e; });
