@@ -551,7 +551,7 @@ def kalenderwoche(d, jetzt):
 
 
 def baue_dossier(d, vorwoche=None, jetzt=None, warn_tage=EARNINGS_WARN_TAGE_STANDARD, schlagzeilen=None,
-                 im_gespraech=None):
+                 im_gespraech=None, narrative=None):
     jetzt = jetzt or datetime.now(timezone.utc)
     kands, n_setups = kandidaten(d, warn_tage)
     return {
@@ -566,6 +566,7 @@ def baue_dossier(d, vorwoche=None, jetzt=None, warn_tage=EARNINGS_WARN_TAGE_STAN
         "termine": termine(d, jetzt),
         "schlagzeilen": schlagzeilen,
         "im_gespraech": im_gespraech,
+        "narrative": narrative,
         "kandidaten": kands,
         "anzahl_top_setups": n_setups,
         "vergleich": vergleich(kands, vorwoche),
@@ -668,14 +669,17 @@ def main():
         except (OSError, ValueError):
             print(f"Wochen-Dossier: Vorwoche {a.vorwoche} nicht lesbar - ohne Vergleich.")
 
-    news = gespraech = None
+    news = gespraech = narr = None
     if not a.ohne_netz:
         import im_gespraech
+        import narrative
         import schlagzeilen
         news = schlagzeilen.sammle()
+        alle_titel = news.pop("alle_titel", [])
         gespraech = im_gespraech.sammle(d)
+        narr = narrative.sammle(alle_titel, datetime.now(timezone.utc))
     dossier = baue_dossier(d, vorwoche, warn_tage=earnings_warn_tage(), schlagzeilen=news,
-                           im_gespraech=gespraech)
+                           im_gespraech=gespraech, narrative=narr)
     if a.berichtigung:
         dossier["berichtigung"] = fremdtext_kurz(a.berichtigung)
     if vorwoche and vorwoche.get("kw") == dossier["kw"]:
