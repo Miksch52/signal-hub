@@ -332,3 +332,31 @@ def test_berichtigung_im_titel():
     dossier["berichtigung"] = "Wochenbilanz mit Freitags-Schlusskursen"
     titel, text = wd.push_text(dossier)
     assert titel.startswith("Berichtigt: 📰") and text.startswith("Berichtigung: Wochenbilanz")
+
+
+# ---------------------------------------------------------------- Teil 3 privat / Verlinkung (seit 2026-12-12)
+
+def _seite():
+    with open(os.path.join(os.path.dirname(__file__), "..", "wochen-dossier.html"), encoding="utf-8") as f:
+        return f.read()
+
+
+def test_dossier_enthaelt_nie_private_felder():
+    dossier = wd.baue_dossier(daten([top_setup("AAA")]), jetzt=JETZT)
+    txt = json.dumps(dossier)
+    for feld in ("trades", "watchlist", "planned", "lexikon", "eintraege", "gist"):
+        assert f'"{feld}"' not in txt
+
+
+def test_privater_teil_nur_im_browser_und_nicht_im_pdf():
+    s = _seite()
+    assert "../assets/gist-speicher.js" in s and "function ladePrivat" in s
+    assert ".privat.ohne-anmeldung{display:none}" in s          # PDF-Lauf hat keinen Token -> Hinweiskarte weg
+    assert "method:" not in s.split("function ladePrivat")[1].split("// PDF der Ausgabe")[0]   # liest nur
+
+
+def test_jedes_kuerzel_bekommt_setup_knopf():
+    s = _seite()
+    assert "function tkKnopf" in s and 'class="sa" href="setup-detail.html?ticker=' in s
+    # keine nackten Kuerzel mehr in Vergleich, Narrativen und Tabellen
+    assert "esc(x.ticker)).join(', ')" not in s and "`<b>${esc(t)}</b>`" not in s
