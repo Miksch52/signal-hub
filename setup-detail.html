@@ -532,6 +532,9 @@
     .sk-pl{grid-template-columns:1fr}
   }
 </style>
+<!-- 📌 im Depot nur im eigenen Browser (seit 2026-12-12, assets/depot-markierung.js) -->
+<script src="/assets/gist-speicher.js" onerror="void 0"></script>
+<script src="/assets/depot-markierung.js" onerror="void 0"></script>
 </head>
 <body>
 <header>
@@ -3106,6 +3109,13 @@ function render(sig, piv, pa, regime){
   document.title = `🎯 ${t.ticker} — Setup-Analyse`;
 
   // Badges
+  // 📌 im Depot: nicht mehr in den oeffentlichen Daten, nur aus dem Gist (seit 2026-12-12).
+  // markiere() loest erst nach diesem Render auf und haengt das Abzeichen nachtraeglich an.
+  if(window.MtsDepot && !t.im_depot) MtsDepot.markiere([t], () => {
+    const hb = document.querySelector('.hero-badges');
+    if(hb && !hb.querySelector('.b-depot')) hb.insertAdjacentHTML('beforeend',
+      '<span class="badge b-depot" title="Offene Position im eigenen Depot (Abgleich mit deinem Gist, nur auf diesem Gerät sichtbar).">📌 im Depot</span>');
+  });
   let badges = `<span class="tier tier-${t.tier}" title="Score-Einstufung: A = Kauf-Kandidat (Score über der Kauf-Schwelle), B = Beobachten, C = darunter.">Tier ${t.tier} · ${t.einstufung}</span>`;
   if(p){
     const st = p.pivot_status;

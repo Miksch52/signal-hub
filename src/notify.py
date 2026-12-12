@@ -146,8 +146,12 @@ def _earnings_depot_zeilen(warn_tage):
     Namens-/Terminwarnung, KEINE Betraege/Stueckzahlen (dieselbe Datengrenze
     wie SIGNALHUB_DEPOT_NAMEN) - laeuft deshalb unveraendert im Cloud- UND im
     lokalen Lauf. Frueheste Termine zuerst."""
+    try:   # seit 2026-12-12 nicht mehr in pivot.json (oeffentlich), sondern intern vom Scorer
+        depot = set(json.load(open(pfade.DEPOT_INTERN, encoding="utf-8")).get("ticker") or [])
+    except Exception:
+        depot = set()
     treffer = [t for t in _pivot_treffer()
-               if t.get("im_depot") and t.get("earnings")
+               if t.get("ticker") in depot and t.get("earnings")
                and t["earnings"].get("status") == "termin"
                and t["earnings"].get("tage") is not None
                and 0 <= t["earnings"]["tage"] <= warn_tage]
