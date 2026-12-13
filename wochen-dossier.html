@@ -509,7 +509,7 @@ function top10Html(d){
       (x.ausloeser ? `<div class="nm10">⚡ ${esc(x.ausloeser.text)}</div>` : '') +
       `<div class="chips">${ts}${cs}${warn}</div></td>` +
       `<td class="r">${zahl(x.score, 0)}</td><td>${esc(x.pivot_status || '')}<div class="nm10">${ab} Pivot</div></td>` +
-      `<td class="r">${zahl(x.stop_pct, 1)} %</td><td class="r">${x.crv != null ? zahl(x.crv, 1) : '–'}</td></tr>`;
+      `<td class="r">${zahl(x.stop_pct, 1)} %${typeof x.stop_ab_einstieg_pct === 'number' ? `<div class="nm10">ab Einstieg ${zahl(x.stop_ab_einstieg_pct, 1)} %</div>` : ''}</td><td class="r">${x.crv != null ? zahl(x.crv, 1) : '–'}</td></tr>`;
   }).join('');
   return `<section class="karte" id="top10"><div class="eyebrow">📋 Top 10 nach Minervini</div>` +
     `<div class="hinweis">${esc(t.bestanden)} von ${esc(t.geprueft)} Pivot-Werten erfüllen alle Pflichtpunkte: Trend-Template ${esc(r.trend_template)}/8, ` +

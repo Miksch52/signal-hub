@@ -18,7 +18,7 @@ Pflichtpunkte (alle muessen erfuellt sein):
 Reihenfolge: Score absteigend, bei Gleichstand mehr CAN-SLIM-Punkte, dann
 hoehere Pivot-Qualitaet.
 Warnungen (kein Ausschluss): Quartalszahlen in <= 10 Tagen, Marktampel nicht
-gruen (Kaufpause), Stop ueber 8 % (kein Depothinweis: die Datei ist oeffentlich).
+gruen (Kaufpause), Stop ueber 8 % ab Kurs oder ab Einstieg (kein Depothinweis: die Datei ist oeffentlich).
 
 Anzeigefelder seit 2026-12-13: sektor_de/branche_de (aus pivot.json), kennzahlen
 (Pflichtpunkte + Code 33 mit ok True/False/None), canslim.buchstaben und
@@ -77,6 +77,20 @@ def abstand_zum_pivot(pv):
     return ab + 0.0          # -0.0 vermeiden
 
 
+def stop_ab_einstieg(pv):
+    """Stop-Abstand in % ab dem Pivot, nur bei ARMED (seit 2026-12-13).
+
+    stop_pct der Pivot-Engine misst ab dem aktuellen Kurs. Wer bei ARMED erst den
+    Ausbruch kauft, steigt am Pivot ein und hat den groesseren Abstand (so rechnet
+    auch das CRV). Bei BREAKOUT ist der aktuelle Kurs der Einstieg -> None.
+    Reine Anzeige: pruefe() und log_felder() bleiben bei stop_pct.
+    """
+    p, s = pv.get("pivot"), pv.get("stop")
+    if pv.get("pivot_status") != "ARMED" or not all(isinstance(x, (int, float)) for x in (p, s)) or not 0 < s < p:
+        return None
+    return round((p - s) / p * 100, 1)
+
+
 def pruefe(sig, pv):
     """Liste der verfehlten Pflichtpunkte (leer = bestanden)."""
     fehlt = []
@@ -122,11 +136,12 @@ def ausloeser(pv, waehrung):
 def kennzahlen(sig, pv):
     """Pflichtpunkte (in der Liste immer erfuellt) und Code 33 (None = keine Daten)."""
     ab = abstand_zum_pivot(pv)
+    ae = stop_ab_einstieg(pv)
     aus = [
         {"name": "Trend-Template", "ok": True, "text": f"{MIN_TT}/{MIN_TT}"},
         {"name": "RS", "ok": True, "text": str(sig.get("rs_rating"))},
         {"name": "Pivot", "ok": True, "text": f"{_z(abs(ab))} % {'unter' if ab < 0 else 'über'}"},
-        {"name": "Stop", "ok": True, "text": f"{_z(pv.get('stop_pct'))} %"},
+        {"name": "Stop", "ok": True, "text": f"{_z(pv.get('stop_pct'))} %" + (f" · ab Einstieg {_z(ae)} %" if ae is not None else "")},
     ]
     c = sig.get("code33") or {}
     if c.get("verfuegbar") and isinstance(c.get("anzahl_erfuellt"), int):
@@ -148,6 +163,7 @@ def eintrag(sig, pv, crv, top_setup):
     ampel = (sig.get("marktampel") or {}).get("ampel")
     ab = abstand_zum_pivot(pv)
     sp = pv.get("stop_pct")
+    ae = stop_ab_einstieg(pv)
     warn = []
     if isinstance(et, (int, float)) and 0 <= et <= WARN_EARNINGS_TAGE:
         warn.append(f"Zahlen in {et} Tagen")
@@ -155,6 +171,8 @@ def eintrag(sig, pv, crv, top_setup):
         warn.append(f"Marktampel {ampel} – Kaufpause")
     if isinstance(sp, (int, float)) and sp > WARN_STOP:
         warn.append(f"Stop {_z(sp)} % (über 8 %)")
+    elif ae is not None and ae > WARN_STOP:
+        warn.append(f"Stop ab Einstieg {_z(ae)} % (über 8 %)")
     # Bewusst KEIN Depot-Hinweis: top10.json liegt oeffentlich auf Pages und in der
     # Wochenendausgabe ("nie Depotdaten auf oeffentlichen Seiten"). Eigene Positionen
     # zeigt nur der private Teil im Browser (Test test_top10.py::test_nie_depotbezug).
@@ -183,6 +201,7 @@ def eintrag(sig, pv, crv, top_setup):
         "abstand_pct": ab,
         "stop": pv.get("stop"),
         "stop_pct": sp,
+        "stop_ab_einstieg_pct": ae,
         "qualitaet": pv.get("qualitaet"),
         "crv": (crv or {}).get("crv"),
         "canslim": ({"erfuellt": cs.get("erfuellt"), "bekannt": cs.get("bekannt"), "kurz": cs.get("kurz"),

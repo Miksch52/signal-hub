@@ -127,3 +127,19 @@ def test_pivot_screener_liefert_deutsche_bezeichnungen(monkeypatch):
     x, y = ps.auswerten()[0]
     assert (x["sektor_de"], x["branche_de"]) == ("Basiskonsum", "Nahrungsmittel")
     assert (y["sektor_de"], y["branche_de"]) == ("Neuland", None)
+
+
+def test_stop_ab_einstieg_nur_bei_armed_und_ohne_einfluss_auf_auswahl():
+    a, b = piv("A", stop=3.1), piv("B", status="BREAKOUT", stop=7.0)
+    a.update(pivot=362.2, stop=343.6)
+    c = piv("C", stop=9.9)
+    c.update(pivot=100, stop=88)          # ab Einstieg 12 %: bleibt gelistet
+    d = piv("D", stop=5.0)
+    d.update(pivot=100, stop=91)
+    w = {x["ticker"]: x for x in lauf([sig(t) for t in "ABCD"], [a, b, c, d])["liste"]}
+    assert set(w) == set("ABCD")
+    assert w["A"]["stop_ab_einstieg_pct"] == 5.1 and w["A"]["stop_pct"] == 3.1 and not w["A"]["warnungen"]
+    assert w["A"]["kennzahlen"][3]["text"] == "3,1 % · ab Einstieg 5,1 %"
+    assert w["B"]["stop_ab_einstieg_pct"] is None and w["B"]["kennzahlen"][3]["text"] == "7,0 %"
+    assert w["C"]["warnungen"] == ["Stop 9,9 % (über 8 %)"]
+    assert w["D"]["warnungen"] == ["Stop ab Einstieg 9,0 % (über 8 %)"]
