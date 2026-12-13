@@ -795,7 +795,7 @@ function pPositionen(d, trades){
 }
 function pFokus(d, wl, planned){
   const liste = (wl || []).filter(w => w && w.ticker).map(w => Object.assign({}, w));
-  (planned || []).forEach(p => { if(p && p.ticker && !liste.some(w => w.ticker === p.ticker)) liste.push(Object.assign({ausPlan:true}, p)); });
+  (planned || []).forEach(p => { if(p && p.ticker && !liste.some(w => w.ticker === p.ticker)) liste.push(Object.assign({ausPlan:true}, p, p.original ? {entry:p.original.entry, stop:p.original.stop} : {})); });   // Börsenkurse, der Kauf-Link rechnet in Euro um
   if(!liste.length) return '<h3>Fokusliste</h3><div class="hinweis">Keine Werte auf der Fokusliste.</div>';
   return '<h3>Fokusliste und Pläne</h3>' + liste.map(w => {
     const einstieg = P_ZAHL(w.pivot) || P_ZAHL(w.entry), stop = P_ZAHL(w.stop);
