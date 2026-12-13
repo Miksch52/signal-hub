@@ -319,6 +319,38 @@ def fundamental_wert(eps_g, rev_g, eps_g_prior=None):
         wert = clamp(wert + 0.15)
     return wert
 
+FUND_LEER_TAGE = 1       # leere Antwort kann auch eine Yahoo-Stoerung sein -> am Folgetag neu
+
+def abruf_reihenfolge(ergebnisse, cache):
+    """Wer zuerst abgefragt wird (seit 2026-12-13): Werte ohne Cache-Eintrag nach
+    Score absteigend, danach die aeltesten Eintraege. Vorher lief die Liste in
+    fester Reihenfolge - am Deckel von 300 Abrufen fielen immer dieselben
+    (meist europaeischen) Werte weg."""
+    return sorted(ergebnisse, key=lambda e: (
+        (cache.get(e["yahoo_symbol"]) or {}).get("stand") or "", -(e.get("score") or 0)))
+
+def trendscreener_zahlen():
+    """{SYMBOL: {eps_g, rev_g}} aus dem Trend-Screener-Feed (Anteile, Quartal YoY wie
+    yahoo_fundamental). Ersatz, wenn der eigene Abruf nichts hat. Beide Pfade
+    nacheinander (lokal, dann _magazine), wie beim marktweiten RS."""
+    for pfad in (pfade.LOKAL_TRENDSCREENER, pfade.EXTERN_TRENDSCREENER):
+        if not os.path.exists(pfad):
+            continue
+        try:
+            with open(pfad, encoding="utf-8") as f:
+                maerkte = json.load(f).get("markets") or {}
+            out = {}
+            for payload in maerkte.values():
+                for r in payload.get("rows") or []:
+                    z = {k: r.get(k) if isinstance(r.get(k), (int, float)) else None for k in ("eps_g", "rev_g")}
+                    if r.get("symbol") and any(v is not None for v in z.values()):
+                        out[r["symbol"].upper()] = z
+            if out:
+                return out
+        except Exception as ex:
+            print(f"Trend-Screener-Zahlen nicht lesbar ({pfad}): {ex}")
+    return {}
+
 def _fmt_pct(x):
     return f"{x*100:+.0f}%" if x is not None else "?"
 
@@ -351,15 +383,16 @@ def f_fundamental(ergebnisse, gew, gew_summe, schwellen, yop, ycrumb):
         except Exception:
             cache = {}
     heute = datetime.now().date()
-    abrufe = mit_zahlen = neu_yahoo = neu_nasdaq = 0
-    for e in ergebnisse:
+    abrufe = mit_zahlen = neu_yahoo = neu_nasdaq = aus_ts = 0
+    ts_zahlen = trendscreener_zahlen()
+    for e in abruf_reihenfolge(ergebnisse, cache):
         sym = e["yahoo_symbol"]
         c = cache.get(sym)
         hat_zahlen = bool(c and (c.get("eps_g") is not None or c.get("rev_g") is not None))
         frisch = False
         if c and c.get("stand"):
             try:
-                frisch = (heute - datetime.strptime(c["stand"], "%Y-%m-%d").date()).days <= FUND_CACHE_TAGE
+                frisch = (heute - datetime.strptime(c["stand"], "%Y-%m-%d").date()).days <= (FUND_CACHE_TAGE if hat_zahlen else FUND_LEER_TAGE)
             except Exception:
                 frisch = False
         # US-Fallback nachholen: ein erfolgloser Yahoo-only-Cache (frisch, aber
@@ -392,12 +425,20 @@ def f_fundamental(ergebnisse, gew, gew_summe, schwellen, yop, ycrumb):
         eps_g = c.get("eps_g") if c else None
         rev_g = c.get("rev_g") if c else None
         eps_g_prior = c.get("eps_g_prior") if c else None
+        zahlen_quelle = (c or {}).get("quelle")
+        if eps_g is None and rev_g is None:      # Ersatz: Trend-Screener (seit 2026-12-13)
+            ts = ts_zahlen.get((sym or "").upper())
+            if ts:
+                eps_g, rev_g, zahlen_quelle = ts["eps_g"], ts["rev_g"], "trendscreener"
+                aus_ts += 1
         wert = fundamental_wert(eps_g, rev_g, eps_g_prior)
         if wert is not None:
             mit_zahlen += 1
             beschleunigt = (eps_g is not None and eps_g > 0
                             and eps_g_prior is not None and eps_g > eps_g_prior)
-            if (c or {}).get("quelle") == "nasdaq":
+            if zahlen_quelle == "trendscreener":
+                detail = f"EPS {_fmt_pct(eps_g)} / Umsatz {_fmt_pct(rev_g)} (Quartal, YoY · Trend-Screener)"
+            elif zahlen_quelle == "nasdaq":
                 detail = f"EPS {_fmt_pct(eps_g)} / Umsatz {_fmt_pct(rev_g)} (Jahr, YoY · Nasdaq)"
                 if beschleunigt:
                     detail += f" · beschleunigt ggü. Vorjahr ({_fmt_pct(eps_g_prior)})"
@@ -417,7 +458,7 @@ def f_fundamental(ergebnisse, gew, gew_summe, schwellen, yop, ycrumb):
                 detail = "keine Fundamentaldaten (leichter Malus, keine Bestaetigung moeglich)"
         # Rohzahlen fuer die CAN-SLIM-Anzeige (canslim.py), reine Anzeige
         e["fundamental_zahlen"] = ({"eps_g": eps_g, "rev_g": rev_g, "eps_g_prior": eps_g_prior,
-                                    "quelle": (c or {}).get("quelle")}
+                                    "quelle": zahlen_quelle}
                                    if (eps_g is not None or rev_g is not None) else None)
         e["faktoren"]["fundamental"] = {
             "wert": round(wert, 2), "ampel": ampel(wert),
@@ -431,7 +472,7 @@ def f_fundamental(ergebnisse, gew, gew_summe, schwellen, yop, ycrumb):
                             else "Beobachten" if score >= schwellen["beobachten"] else "—")
     pfade.schreibe_json_atomar(pfade.FUNDAMENTAL_CACHE, cache, ensure_ascii=False)
     print(f"Fundamental: {mit_zahlen} mit Zahlen, {abrufe} Abrufe "
-          f"(Yahoo {neu_yahoo}, Nasdaq {neu_nasdaq}; "
+          f"(Yahoo {neu_yahoo}, Nasdaq {neu_nasdaq}; {aus_ts} aus dem Trend-Screener; "
           f"Crumb {'ok' if ycrumb else 'fehlt -> Nasdaq-Fallback fuer US'})")
 
 # --- Code 33 (Minervini/TraderFox-Schwellen) --------------------------------
@@ -444,7 +485,7 @@ def f_fundamental(ergebnisse, gew, gew_summe, schwellen, yop, ycrumb):
 # Filterkriterium (die 3 TraderFox-Schwellen exakt erfuellt oder nicht),
 # keine weitere Score-Einmischung.
 CODE33_CACHE_TAGE = 7      # Quartalsdaten aendern sich quartalsweise -> 7-Tage-TTL
-CODE33_CACHE_VERSION = 2  # 2 = mit Ersatzreihen (2026-12-12)
+CODE33_CACHE_VERSION = 3  # 2 = mit Ersatzreihen (2026-12-12), 3 = mit "grund" (2026-12-13)
 CODE33_IM_SCORE = False   # seit 2026-12-12: Code 33 nur Anzeige, siehe f_code33()
 CODE33_MAX_ABRUFE = 300    # Deckel je Lauf, wie beim Fundamental-Post-Pass
 
@@ -471,7 +512,8 @@ def yahoo_code33(symbol, op, crumb):
         # quarterlyOperatingRevenue (Umsatz) und, wenn EPS fehlt, der
         # Nettogewinn fuer Stammaktionaere (eps_ersatz="nettogewinn").
         types = ("quarterlyTotalRevenue,quarterlyDilutedEPS,quarterlyNetIncome,"
-                 "quarterlyOperatingRevenue,quarterlyNetIncomeCommonStockholders")
+                 "quarterlyOperatingRevenue,quarterlyNetIncomeCommonStockholders,"
+                 "annualOperatingRevenue,annualTotalRevenue")   # nur fuer "grund"
         u = (f"https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/"
              f"{urllib.parse.quote(symbol)}?symbol={urllib.parse.quote(symbol)}&type={types}"
              f"&period1={drei_jahre}&period2={now}&crumb={urllib.parse.quote(crumb)}")
@@ -479,6 +521,10 @@ def yahoo_code33(symbol, op, crumb):
             d = json.load(r)
         blocks = ((d.get("timeseries") or {}).get("result")) or []
         by_key = {}
+        # Ohne Quartalsreihe, aber mit Jahreszahlen: meist Halbjahresberichter
+        # (56 von 94 Europa-Werten am 13.12.2026) - Code 33 ist dort nicht
+        # berechenbar, kein Abruffehler.
+        hat_jahr = any((b or {}).get(k) for b in blocks for k in ("annualOperatingRevenue", "annualTotalRevenue"))
         for b in blocks:
             key = next((k for k in (b or {}).keys() if k.startswith("quarterly")), None)
             if not key:
@@ -501,7 +547,7 @@ def yahoo_code33(symbol, op, crumb):
             eps = by_key.get("quarterlyNetIncomeCommonStockholders") or ni
             eps_ersatz = "nettogewinn"
         if len(rev) < 2 or len(ni) < 2:
-            return {"verfuegbar": False}
+            return {"verfuegbar": False, "grund": "nur_jahr" if hat_jahr and not rev else "luecke"}
 
         ni_by_date = {x["date"]: x["val"] for x in ni}
         marge = sorted(
@@ -509,7 +555,7 @@ def yahoo_code33(symbol, op, crumb):
              for x in rev if x["date"] in ni_by_date and x["val"] != 0),
             key=lambda x: x["date"])
         if len(marge) < 3:
-            return {"verfuegbar": False}
+            return {"verfuegbar": False, "grund": "luecke"}
 
         letzte_marge = marge[-1]
         kandidaten = [m for m in (marge[-3] if len(marge) >= 3 else None,
@@ -551,7 +597,7 @@ def yahoo_code33(symbol, op, crumb):
         rev_paar = yoy_paar(rev)
         eps_paar = yoy_paar(eps)
         if not rev_paar:
-            return {"verfuegbar": False}
+            return {"verfuegbar": False, "grund": "luecke"}
 
         rev_yoy = None
         if rev_paar["vorjahr"]["val"] != 0:
@@ -611,8 +657,8 @@ def f_code33(ergebnisse, yop, ycrumb, schwellen, gew, gew_summe):
         except Exception:
             cache = {}
     heute = datetime.now().date()
-    abrufe = verfuegbar = gruen = 0
-    for e in ergebnisse:
+    abrufe = verfuegbar = gruen = nur_jahr = 0
+    for e in abruf_reihenfolge(ergebnisse, cache):
         sym = e["yahoo_symbol"]
         c = cache.get(sym)
         frisch = False
@@ -639,6 +685,9 @@ def f_code33(ergebnisse, yop, ycrumb, schwellen, gew, gew_summe):
                 "anzahl_erfuellt", "eps_yoy_pct", "umsatz_yoy_pct", "marge_delta_pp",
                 "marge_aktuell_pct", "marge_basis_ausgeschlossen", "quartal",
                 "vorjahresquartal", "eps_ersatz") if k in c}
+        elif c and c.get("grund") == "nur_jahr":
+            nur_jahr += 1
+            e["code33_grund"] = "nur_jahr"
         # Score-Faktor (seit 2026-09-06, siehe Docstring). Delta gegen den
         # 0.5-Platzhalter aus dem Haupt-Loop, exakt wie f_fundamental().
         # Seit 2026-12-12 (Paket D): Code 33 ist wieder befuellt (Ersatzreihen),
@@ -663,7 +712,9 @@ def f_code33(ergebnisse, yop, ycrumb, schwellen, gew, gew_summe):
                            + " als Margenbasis ausgeschlossen")
         else:
             wert = 0.5
-            detail = "keine Quartalsreihe verfügbar (neutral gewertet, kein Malus)"
+            detail = ("keine Quartalsreihe – Yahoo hat nur Jahreszahlen, meist Halbjahresbericht (neutral gewertet, kein Malus)"
+                      if e.get("code33_grund") == "nur_jahr"
+                      else "keine Quartalsreihe verfügbar (neutral gewertet, kein Malus)")
         e["faktoren"]["code33"] = {
             "wert": round(wert, 2), "ampel": ampel(wert),
             "gewicht": gew.get("code33", 0), "detail": detail}
@@ -675,7 +726,7 @@ def f_code33(ergebnisse, yop, ycrumb, schwellen, gew, gew_summe):
         e["einstufung"] = ("Kauf-Kandidat" if score >= schwellen["kauf_kandidat"]
                            else "Beobachten" if score >= schwellen["beobachten"] else "—")
     pfade.schreibe_json_atomar(pfade.CODE33_CACHE, cache, ensure_ascii=False)
-    print(f"Code 33: {verfuegbar} verfuegbar, {gruen} davon 3/3 grün, {abrufe} Abrufe "
+    print(f"Code 33: {verfuegbar} verfuegbar, {gruen} davon 3/3 grün, {nur_jahr} nur mit Jahreszahlen, {abrufe} Abrufe "
           f"(Gewicht {gew.get('code33', 0)})")
 
 # --- Institutioneller Besitzanteil (Minervini/SEPA-Kriterium) ---------------
@@ -2852,11 +2903,13 @@ def score_alle(limit=None):
     f_sektor_staerke(ergebnisse, etf_rang, gew, gew_summe, schwellen)
     f_fundamental(ergebnisse, gew, gew_summe, schwellen, yop, ycrumb)
     f_code33(ergebnisse, yop, ycrumb, schwellen, gew, gew_summe)
-    canslim.ergaenze(ergebnisse)          # Paket D: reine Anzeige, kein Score
     f_institutional_trend(ergebnisse, gew, gew_summe, schwellen)
     f_institutional(ergebnisse, yop, ycrumb, schwellen)
     f_underowned(ergebnisse)
     f_marktampel_dynamik(ergebnisse, regime, cfg.get("marktregime", {}), schwellen)
+    # Paket D, reine Anzeige. Erst NACH f_institutional_trend und der Marktampel:
+    # davor blieben I und M bei allen Werten unbekannt (behoben 2026-12-13).
+    canslim.ergaenze(ergebnisse)
     # BEWUSST ALS LETZTER Post-Pass: f_sektor_staerke/f_fundamental/
     # f_marktampel_dynamik schreiben tier+einstufung jeweils NEU aus dem
     # Score. Liefe die Template-Pruefung vorher, wuerde ihre Herabstufung

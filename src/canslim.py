@@ -51,9 +51,10 @@ def bewerte(e):
         quelle = f"{art} Quartal {c33.get('quartal')}"
     elif fz.get("eps_g") is not None and fz.get("quelle") != "nasdaq":
         q = fz["eps_g"]
-        quelle = "EPS Quartal (Yahoo)"
+        quelle = "EPS Quartal (" + ("Trend-Screener" if fz.get("quelle") == "trendscreener" else "Yahoo") + ")"
     r["C"] = ({"ok": q >= SCHWELLE_GEWINN, "text": f"{quelle} {_pct(q)}"} if q is not None
-              else {"ok": None, "text": "keine Quartalszahlen"})
+              else {"ok": None, "text": ("nur Halbjahres-/Jahreszahlen" if e.get("code33_grund") == "nur_jahr"
+                                        else "keine Quartalszahlen")})
 
     # A - jaehrlich / nachhaltig
     if fz.get("quelle") == "nasdaq" and fz.get("eps_g") is not None:
