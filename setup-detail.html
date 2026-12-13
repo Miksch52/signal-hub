@@ -982,7 +982,9 @@ function code33Card(c){
   </div></div>`;
   if(!c.verfuegbar) return `<div class="fcard fcard-na" id="code33wrap">${dot('na')}<div class="fcard-body">
     <div class="fcard-head"><span class="fcard-lbl" title="${CODE33_EXPLAIN}">🥇 Code 33</span></div>
-    <div class="fcard-detail">kein passendes Vorjahresquartal bei Yahoo gefunden</div>
+    <div class="fcard-detail">${CUR_SIG && CUR_SIG.code33_grund==='nur_jahr'
+      ? 'nicht berechenbar: Yahoo hat nur Jahreszahlen, die Firma berichtet meist halbjährlich'
+      : 'kein passendes Vorjahresquartal bei Yahoo gefunden'}</div>
   </div></div>`;
   const pctTxt = v => v==null ? '–' : (v>0?'+':'') + v.toFixed(1).replace('.',',') + '%';
   const ppTxt = v => v==null ? '–' : (v>0?'+':'') + v.toFixed(1).replace('.',',') + ' Pp.';
@@ -2924,8 +2926,8 @@ function skPunkte(){
   P.push({id:'fundamental', titel:'Fundamental', status: st(fS,.75,.4), score: fS,
     wert: c.verfuegbar ? `C33 ${c.anzahl_erfuellt}/3` : roe!=null ? `ROE ${skZ(roe*100,0)} %` : '—',
     unter: c.verfuegbar ? (roe!=null ? `ROE ${skZ(roe*100,0)} %` : (SK.fxGeladen ? 'ROE fehlt' : 'ROE lädt …'))
-         : fx && fx.profitMargins!=null ? `ohne Code 33 · Marge ${skZ(fx.profitMargins*100,0)} %` : (SK.fxGeladen ? 'ohne Code 33' : 'ROE lädt …'),
-    details: [c.verfuegbar ? `Code 33 (${c.quartal||''}): ${c.eps_ersatz?'Gewinn':'EPS'} ${c.eps_yoy_pct==null ? 'aus Verlust/ohne YoY' : skZ(c.eps_yoy_pct,0)+' %'}, Umsatz ${skZ(c.umsatz_yoy_pct,0)} %, Marge ${skZ(c.marge_aktuell_pct,1)} % (${c.marge_delta_pp>0?'+':''}${skZ(c.marge_delta_pp,1)} Pp.)` : 'Keine Code-33-Daten.',
+         : fx && fx.profitMargins!=null ? `ohne Code 33 · Marge ${skZ(fx.profitMargins*100,0)} %` : t.code33_grund==='nur_jahr' ? 'nur Halbjahreszahlen' : (SK.fxGeladen ? 'ohne Code 33' : 'ROE lädt …'),
+    details: [c.verfuegbar ? `Code 33 (${c.quartal||''}): ${c.eps_ersatz?'Gewinn':'EPS'} ${c.eps_yoy_pct==null ? 'aus Verlust/ohne YoY' : skZ(c.eps_yoy_pct,0)+' %'}, Umsatz ${skZ(c.umsatz_yoy_pct,0)} %, Marge ${skZ(c.marge_aktuell_pct,1)} % (${c.marge_delta_pp>0?'+':''}${skZ(c.marge_delta_pp,1)} Pp.)` : t.code33_grund==='nur_jahr' ? 'Code 33 nicht berechenbar: nur Halbjahres-/Jahreszahlen.' : 'Keine Code-33-Daten.',
               roe!=null ? `Eigenkapitalrendite ${skZ(roe*100,1)} % (Minervini: ab 17 %)` : null,
               fx && fx.profitMargins!=null ? `Nettomarge 12 Monate ${skZ(fx.profitMargins*100,1)} %` : null].filter(Boolean)});
   P.forEach(x => { const e = SK_EDGE[x.id] ? skEdge(x.id) : ''; if(e) x.edge = e; });
