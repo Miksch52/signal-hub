@@ -210,6 +210,11 @@ jobs:
           # ohne Sicherung finge jeder Cloud-Lauf bei null an und kaeme nie
           # ueber die ersten 200 Werte hinaus.
           rclone copy r2:signalhub-magazine/_state/universum_profil.json ~/"Library/Application Support/SignalHub/" || true
+          # Geschaeftszahlen-Caches (seit 2026-12-13): ohne Sicherung begann jeder
+          # Lauf bei null und endete immer an denselben 300 Abrufen - Europa blieb
+          # dauerhaft leer (29 von 109 A/B-Werten mit Zahlen).
+          rclone copy r2:signalhub-magazine/_state/fundamental_cache.json ~/"Library/Application Support/SignalHub/" || true
+          rclone copy r2:signalhub-magazine/_state/code33_cache.json ~/"Library/Application Support/SignalHub/" || true
 
       # pivot_backtest.json (seit 2026-08-23): den ZULETZT deployten Stand als
       # Basis in data/ zurueckholen, bevor run.py laeuft.
@@ -355,6 +360,8 @@ jobs:
           python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/quellen_watchdog_state.json" r2:signalhub-magazine/_state/ || true
           python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/institutional_cache.json" r2:signalhub-magazine/_state/ || true
           python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/universum_profil.json" r2:signalhub-magazine/_state/ || true
+          python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/fundamental_cache.json" r2:signalhub-magazine/_state/ || true
+          python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/code33_cache.json" r2:signalhub-magazine/_state/ || true
 
       # Taeglicher OHLC-Snapshot (seit 2026-08-20, Top-Setups-Roadmap Punkt 4,
       # siehe src/ohlc_history.py): anders als der Yahoo-Tages-Cache oben
