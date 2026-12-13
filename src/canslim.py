@@ -6,7 +6,13 @@ Fehlt die Datengrundlage, ist der Buchstabe "unbekannt" (None) und zaehlt
 weder als erfuellt noch als verfehlt.
 
   C  Quartalsgewinn >= +25 % zum Vorjahresquartal (Code 33 bzw. Yahoo-Quartal)
-  A  Jahresgewinn >= +25 % (Nasdaq-Jahreszahlen) oder zwei Quartale in Folge
+  A  Jahresgewinn >= +25 %: Nasdaq-EPS, sonst Nettogewinn des letzten
+     Geschaeftsjahres (Yahoo, seit 2026-12-13), sonst zwei Quartale in Folge.
+     Der Nettogewinn muss zugleich ueber allen frueheren Jahren im Abruf liegen:
+     O'Neil laesst ein schwaches Jahr nur gelten, wenn der Gewinn danach auf ein
+     neues Hoch steigt. Blosse Erholung nach einem Einbruch zaehlt nicht.
+     Vorjahr mit Verlust: Wachstum nicht berechenbar -> unbekannt, bei erneutem
+     Verlust verfehlt
   N  hoechstens 15 % unter dem 52-Wochen-Hoch
   S  Nachfrage: Auf-/Ab-Volumen (50 T) ueber 1,0
   L  Marktfuehrer: RS-Rating >= 80
@@ -60,6 +66,19 @@ def bewerte(e):
     if fz.get("quelle") == "nasdaq" and fz.get("eps_g") is not None:
         a = fz["eps_g"]
         r["A"] = {"ok": a >= SCHWELLE_GEWINN, "text": f"EPS Jahr {_pct(a)} (Nasdaq)"}
+    elif e.get("jahresgewinn"):
+        j = e["jahresgewinn"]
+        gj = f"Geschäftsjahr bis {j['gj'][8:10]}.{j['gj'][5:7]}.{j['gj'][:4]}"
+        if j.get("gewinn_verlust"):
+            r["A"] = {"ok": False, "text": f"Verlust ({gj})"}
+        elif j.get("g") is not None:
+            davor = f", davor {_pct(j['g_vor'])}" if j.get("g_vor") is not None else ""
+            wert = "über +999 %" if j["g"] > 9.99 else _pct(j["g"])
+            erholung = j["g"] >= SCHWELLE_GEWINN and not j.get("neues_hoch")
+            r["A"] = {"ok": j["g"] >= SCHWELLE_GEWINN and not erholung,
+                      "text": f"Nettogewinn {wert}{davor}{', nur Erholung unter früherem Gewinn' if erholung else ''} ({gj})"}
+        else:
+            r["A"] = {"ok": None, "text": f"Gewinn nach Verlust im Vorjahr, Wachstum nicht berechenbar ({gj})"}
     elif fz.get("eps_g") is not None and fz.get("eps_g_prior") is not None:
         ok = fz["eps_g"] >= SCHWELLE_GEWINN and fz["eps_g_prior"] >= SCHWELLE_GEWINN
         r["A"] = {"ok": ok, "text": f"EPS {_pct(fz['eps_g'])}, davor {_pct(fz['eps_g_prior'])}"}

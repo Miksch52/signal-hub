@@ -79,8 +79,8 @@ class Opener:
 
 def test_nur_jahreszahlen_wird_benannt(tmp_path, monkeypatch):
     jahr = {"annualOperatingRevenue": ["2024-12-31", "2025-12-31"]}
-    assert scorer.yahoo_code33("X", Opener(jahr), "c") == {"verfuegbar": False, "grund": "nur_jahr"}
-    assert scorer.yahoo_code33("X", Opener({}), "c") == {"verfuegbar": False, "grund": "luecke"}
+    assert scorer.yahoo_code33("X", Opener(jahr), "c") == {"verfuegbar": False, "grund": "nur_jahr", "jahr": None}
+    assert scorer.yahoo_code33("X", Opener({}), "c") == {"verfuegbar": False, "grund": "luecke", "jahr": None}
     umgebung(tmp_path, monkeypatch)
     e = treffer("X")
     scorer.f_code33([e], Opener(jahr), "c", SCHW, {"code33": 6}, 100)
@@ -103,3 +103,47 @@ def test_caches_werden_in_der_cloud_gesichert():
     for name in ("fundamental_cache.json", "code33_cache.json"):
         assert f"rclone copy r2:signalhub-magazine/_state/{name}" in y
         assert re.search(rf"zustand_waechter\.py .*{name}\" r2:", y)
+
+
+def jahr(*werte, key="annualNetIncomeCommonStockholders"):
+    return [{key: [{"asOfDate": f"{2025 - len(werte) + 1 + i}-12-31", "reportedValue": {"raw": w}}
+                   for i, w in enumerate(werte)]}]
+
+
+def a(**kw):
+    return canslim.bewerte(dict(treffer("X"), **kw))["A"]
+
+
+def test_jahresgewinn_wachstum_und_a():
+    j = scorer.jahresgewinn(jahr(100.0, 120.0, 156.0))
+    assert j == {"gj": "2025-12-31", "g": 0.3, "g_vor": 0.2, "gewinn_verlust": False, "neues_hoch": True}
+    assert a(jahresgewinn=j) == {"ok": True, "text": "Nettogewinn +30 %, davor +20 % (Geschäftsjahr bis 31.12.2025)"}
+    assert a(jahresgewinn=scorer.jahresgewinn(jahr(100.0, 124.0)))["ok"] is False
+    assert a(jahresgewinn=scorer.jahresgewinn(jahr(100.0, -5.0)))["ok"] is False
+
+
+def test_erholung_nach_einbruch_ist_kein_wachstum():
+    b = a(jahresgewinn=scorer.jahresgewinn(jahr(100.0, 1.0, 90.0)))
+    assert b["ok"] is False and "über +999 %" in b["text"] and "nur Erholung" in b["text"]
+    assert a(jahresgewinn=scorer.jahresgewinn(jahr(100.0, 80.0, 120.0)))["ok"] is True     # neues Hoch zaehlt
+
+
+def test_jahresgewinn_nach_verlust():
+    assert a(jahresgewinn=scorer.jahresgewinn(jahr(-10.0, 5.0)))["ok"] is None     # kein Prozentwert moeglich
+    assert a(jahresgewinn=scorer.jahresgewinn(jahr(-10.0, -2.0))) == {"ok": False, "text": "Verlust (Geschäftsjahr bis 31.12.2025)"}
+
+
+def test_jahresgewinn_luecken():
+    assert scorer.jahresgewinn([]) is None and scorer.jahresgewinn(jahr(100.0)) is None
+    luecke = jahr(1.0, 2.0, 3.0)
+    del luecke[0]["annualNetIncomeCommonStockholders"][1]                            # 2023 -> 2025: kein Vorjahr
+    assert scorer.jahresgewinn(luecke) is None
+    assert scorer.jahresgewinn(jahr(100.0, 150.0, key="annualNetIncome"))["g"] == 0.5
+
+
+def test_jahresgewinn_auch_fuer_halbjahresmelder_ohne_score(tmp_path, monkeypatch):
+    umgebung(tmp_path, monkeypatch)
+    e = treffer("X")
+    scorer.f_code33([e], Opener({"annualOperatingRevenue": ["2024-12-31", "2025-12-31"],
+                                 "annualNetIncome": ["2024-12-31", "2025-12-31"]}), "c", SCHW, {"code33": 6}, 100)
+    assert e["code33_grund"] == "nur_jahr" and e["jahresgewinn"]["g"] == 0.0 and e["score"] == 60.0

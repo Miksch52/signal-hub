@@ -485,9 +485,43 @@ def f_fundamental(ergebnisse, gew, gew_summe, schwellen, yop, ycrumb):
 # Filterkriterium (die 3 TraderFox-Schwellen exakt erfuellt oder nicht),
 # keine weitere Score-Einmischung.
 CODE33_CACHE_TAGE = 7      # Quartalsdaten aendern sich quartalsweise -> 7-Tage-TTL
-CODE33_CACHE_VERSION = 3  # 2 = mit Ersatzreihen (2026-12-12), 3 = mit "grund" (2026-12-13)
+CODE33_CACHE_VERSION = 4  # 2 = Ersatzreihen (2026-12-12), 3 = "grund", 4 = "jahr" (beide 2026-12-13)
 CODE33_IM_SCORE = False   # seit 2026-12-12: Code 33 nur Anzeige, siehe f_code33()
 CODE33_MAX_ABRUFE = 300    # Deckel je Lauf, wie beim Fundamental-Post-Pass
+
+def jahresgewinn(blocks):
+    """Nettogewinn des letzten Geschaeftsjahres gegen das Vorjahr, fuer das A in
+    CAN SLIM (reine Anzeige, seit 2026-12-13). Nettogewinn statt EPS, weil Yahoo
+    annualDilutedEPS leer liefert (13.12.2026: 0 von 70 Werten).
+    -> {gj, g, g_vor, gewinn_verlust, neues_hoch} oder None. g ist None, wenn das
+    Vorjahr keinen Gewinn hatte (Prozent nicht berechenbar). neues_hoch: hoeher als
+    alle frueheren Jahre im Abruf (2-3 Jahre), trennt Wachstum von blosser Erholung."""
+    reihen = {}
+    for b in blocks:
+        for k in ("annualNetIncomeCommonStockholders", "annualNetIncome"):
+            r = sorted((x["asOfDate"], x["reportedValue"]["raw"]) for x in ((b or {}).get(k) or [])
+                       if x and x.get("asOfDate") and (x.get("reportedValue") or {}).get("raw") is not None)
+            if r:
+                reihen[k] = r
+    r = reihen.get("annualNetIncomeCommonStockholders") or reihen.get("annualNetIncome") or []
+
+    def wachstum(i):
+        """(Wachstum, Vorjahr ohne Gewinn) fuer r[i] gegen r[i-1]; nur bei Jahresabstand."""
+        if i < 1:
+            return None, False
+        tage = (datetime.strptime(r[i][0], "%Y-%m-%d") - datetime.strptime(r[i - 1][0], "%Y-%m-%d")).days
+        if not 330 <= tage <= 400:
+            return None, False
+        vor = r[i - 1][1]
+        return ((r[i][1] - vor) / vor, False) if vor > 0 else (None, True)
+    g, verlust = wachstum(len(r) - 1)
+    if g is None and not verlust:
+        return None
+    g_vor, _ = wachstum(len(r) - 2)
+    return {"gj": r[-1][0], "g": round(g, 4) if g is not None else None,
+            "g_vor": round(g_vor, 4) if g_vor is not None else None,
+            "gewinn_verlust": r[-1][1] <= 0,
+            "neues_hoch": r[-1][1] > max(x[1] for x in r[:-1])}
 
 def yahoo_code33(symbol, op, crumb):
     """{verfuegbar, ampel, eps_erfuellt, umsatz_erfuellt, marge_erfuellt,
@@ -513,13 +547,15 @@ def yahoo_code33(symbol, op, crumb):
         # Nettogewinn fuer Stammaktionaere (eps_ersatz="nettogewinn").
         types = ("quarterlyTotalRevenue,quarterlyDilutedEPS,quarterlyNetIncome,"
                  "quarterlyOperatingRevenue,quarterlyNetIncomeCommonStockholders,"
-                 "annualOperatingRevenue,annualTotalRevenue")   # nur fuer "grund"
+                 "annualOperatingRevenue,annualTotalRevenue,"          # nur fuer "grund"
+                 "annualNetIncomeCommonStockholders,annualNetIncome")  # fuer "jahr" (CAN SLIM A)
         u = (f"https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/"
              f"{urllib.parse.quote(symbol)}?symbol={urllib.parse.quote(symbol)}&type={types}"
              f"&period1={drei_jahre}&period2={now}&crumb={urllib.parse.quote(crumb)}")
         with op.open(urllib.request.Request(u, headers=UA), timeout=12) as r:
             d = json.load(r)
         blocks = ((d.get("timeseries") or {}).get("result")) or []
+        jahr = jahresgewinn(blocks)
         by_key = {}
         # Ohne Quartalsreihe, aber mit Jahreszahlen: meist Halbjahresberichter
         # (56 von 94 Europa-Werten am 13.12.2026) - Code 33 ist dort nicht
@@ -547,7 +583,7 @@ def yahoo_code33(symbol, op, crumb):
             eps = by_key.get("quarterlyNetIncomeCommonStockholders") or ni
             eps_ersatz = "nettogewinn"
         if len(rev) < 2 or len(ni) < 2:
-            return {"verfuegbar": False, "grund": "nur_jahr" if hat_jahr and not rev else "luecke"}
+            return {"verfuegbar": False, "grund": "nur_jahr" if hat_jahr and not rev else "luecke", "jahr": jahr}
 
         ni_by_date = {x["date"]: x["val"] for x in ni}
         marge = sorted(
@@ -555,7 +591,7 @@ def yahoo_code33(symbol, op, crumb):
              for x in rev if x["date"] in ni_by_date and x["val"] != 0),
             key=lambda x: x["date"])
         if len(marge) < 3:
-            return {"verfuegbar": False, "grund": "luecke"}
+            return {"verfuegbar": False, "grund": "luecke", "jahr": jahr}
 
         letzte_marge = marge[-1]
         kandidaten = [m for m in (marge[-3] if len(marge) >= 3 else None,
@@ -597,7 +633,7 @@ def yahoo_code33(symbol, op, crumb):
         rev_paar = yoy_paar(rev)
         eps_paar = yoy_paar(eps)
         if not rev_paar:
-            return {"verfuegbar": False, "grund": "luecke"}
+            return {"verfuegbar": False, "grund": "luecke", "jahr": jahr}
 
         rev_yoy = None
         if rev_paar["vorjahr"]["val"] != 0:
@@ -624,7 +660,7 @@ def yahoo_code33(symbol, op, crumb):
             "marge_aktuell_pct": round(letzte_marge["val"] * 1000) / 10,
             "marge_basis_ausgeschlossen": marge_basis_ausgeschlossen,
             "quartal": letzte_marge["date"], "vorjahresquartal": rev_paar["vorjahr"]["date"],
-            "eps_ersatz": eps_ersatz,
+            "eps_ersatz": eps_ersatz, "jahr": jahr,
         }
     except Exception:
         return None
@@ -657,7 +693,7 @@ def f_code33(ergebnisse, yop, ycrumb, schwellen, gew, gew_summe):
         except Exception:
             cache = {}
     heute = datetime.now().date()
-    abrufe = verfuegbar = gruen = nur_jahr = 0
+    abrufe = verfuegbar = gruen = nur_jahr = mit_jahr = 0
     for e in abruf_reihenfolge(ergebnisse, cache):
         sym = e["yahoo_symbol"]
         c = cache.get(sym)
@@ -676,6 +712,9 @@ def f_code33(ergebnisse, yop, ycrumb, schwellen, gew, gew_summe):
             if d is not None:
                 c = dict(d); c["stand"] = heute.strftime("%Y-%m-%d"); c["v"] = CODE33_CACHE_VERSION
                 cache[sym] = c
+        if c and c.get("jahr"):
+            mit_jahr += 1
+            e["jahresgewinn"] = c["jahr"]        # nur Anzeige (canslim.py, Buchstabe A)
         if c and c.get("verfuegbar"):
             verfuegbar += 1
             if c.get("ampel") == "gruen":
@@ -726,7 +765,8 @@ def f_code33(ergebnisse, yop, ycrumb, schwellen, gew, gew_summe):
         e["einstufung"] = ("Kauf-Kandidat" if score >= schwellen["kauf_kandidat"]
                            else "Beobachten" if score >= schwellen["beobachten"] else "—")
     pfade.schreibe_json_atomar(pfade.CODE33_CACHE, cache, ensure_ascii=False)
-    print(f"Code 33: {verfuegbar} verfuegbar, {gruen} davon 3/3 grün, {nur_jahr} nur mit Jahreszahlen, {abrufe} Abrufe "
+    print(f"Code 33: {verfuegbar} verfuegbar, {gruen} davon 3/3 grün, {nur_jahr} nur mit Jahreszahlen, "
+          f"{mit_jahr} mit Jahresgewinn, {abrufe} Abrufe "
           f"(Gewicht {gew.get('code33', 0)})")
 
 # --- Institutioneller Besitzanteil (Minervini/SEPA-Kriterium) ---------------
