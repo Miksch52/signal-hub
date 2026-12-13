@@ -180,6 +180,7 @@
 <!-- 📌 im Depot nur im eigenen Browser (seit 2026-12-12, assets/depot-markierung.js) -->
 <script src="/assets/gist-speicher.js" onerror="void 0"></script>
 <script src="/assets/depot-markierung.js" onerror="void 0"></script>
+<script src="/assets/waehrung.js" onerror="void 0"></script>
 </head>
 <body>
 <header>
@@ -258,7 +259,10 @@ function groesseAus(kapital, risikoPct, entry, stop, setup) {
   return { stueck, positionswert: stueck * entry, risikoEUR: stueck * abstand, faktor };
 }
 
-// e = { regime, setup, entry, stop, kapital, risiko } -> { punkte, urteil, stufe, groesse }
+// e = { regime, setup, entry, stop, kapital, risiko, entryEur, stopEur } ->
+// entry/stop sind Börsenkurse, das Kapital ist Euro: die Größe rechnet mit den
+// Euro-Werten (seit 2026-12-13); null heißt „nicht umrechenbar“.
+// { punkte, urteil, stufe, groesse }
 function pruefeEigenKauf(e) {
   const punkte = [];
   const p = (status, titel, detail) => punkte.push({ status, titel, detail });
@@ -282,8 +286,10 @@ function pruefeEigenKauf(e) {
     else p('ok', 'Stop', `Abstand ${pct.toFixed(1)} %`);
   }
 
-  const g = groesseAus(e.kapital, e.risiko, e.entry, e.stop, setup);
-  if (g) p('ok', 'Positionsgröße', `${g.stueck} Stück ≈ ${Math.round(g.positionswert)}, Risiko ${Math.round(g.risikoEUR)}`
+  const euro = e.entryEur !== undefined;
+  const g = groesseAus(e.kapital, e.risiko, euro ? e.entryEur : e.entry, euro ? e.stopEur : e.stop, setup);
+  if (euro && e.entryEur === null && e.entry > 0) p('warnung', 'Positionsgröße', 'Währung oder Wechselkurs nicht verfügbar – in Euro selbst rechnen');
+  else if (g) p('ok', 'Positionsgröße', `${g.stueck} Stück ≈ ${Math.round(g.positionswert)} €, Risiko ${Math.round(g.risikoEUR)} €`
     + (g.faktor < 1 ? ` – halbes Risiko für ${setup}` : ''));
   else if (e.entry > 0 && e.stop > 0 && e.stop < e.entry)
     p('warnung', 'Positionsgröße', e.kapital > 0 && e.risiko > 0 ? 'Risiko-Budget reicht nicht für 1 Stück' : 'Kapital und Risiko-% eintragen');
@@ -602,24 +608,31 @@ function liesKapitalRisiko() {
   return { kapital, risiko };
 }
 
+// Börsenkurs → Euro (assets/waehrung.js); null, wenn Währung oder Kurs fehlt.
+function inEuro(ticker, wert) {
+  const W = window.MTSWaehrung, s = setupZu(ticker);
+  return W ? W.inEuro(wert, W.fuerTicker(ticker, s && s.waehrung)) : null;
+}
+
 function berechneGroesse(s) {
   const { kapital, risiko } = liesKapitalRisiko();
-  return groesseAus(kapital, risiko, s.pivot, s.stop, kartenSetup(s));
+  return groesseAus(kapital, risiko, inEuro(s.ticker, s.pivot), inEuro(s.ticker, s.stop), kartenSetup(s));
 }
 
 function renderSizeBox(s) {
   const g = berechneGroesse(s);
   if (!g) {
     const { kapital, risiko } = liesKapitalRisiko();
-    const text = kapital > 0 && risiko > 0 && s.pivot > 0 && s.stop > 0 && s.stop < s.pivot
+    const text = s.pivot > 0 && inEuro(s.ticker, s.pivot) === null ? 'Stückzahl nicht berechenbar: Währung oder Wechselkurs fehlt.'
+      : kapital > 0 && risiko > 0 && s.pivot > 0 && s.stop > 0 && s.stop < s.pivot
       ? `Risiko-Budget reicht nicht für 1 Stück${(SETUP_RISIKO_FAKTOR[kartenSetup(s)] || 1) < 1 ? ` (halbes Risiko für ${escHtml(kartenSetup(s))})` : ''}.`
       : 'Kapital + Risiko-% oben eintragen für einen Stückzahl-Vorschlag.';
     return `<div class="sizebox"><span class="empty">${text}</span></div>`;
   }
   return `<div class="sizebox">
     <div class="row"><span>Stückzahl (grob)</span><b>${g.stueck}</b></div>
-    <div class="row"><span>Positionswert</span><b>${g.positionswert.toFixed(0)}</b></div>
-    <div class="row"><span>Risiko bis Stop</span><b>${g.risikoEUR.toFixed(0)}</b></div>
+    <div class="row"><span>Positionswert</span><b>${g.positionswert.toFixed(0)} €</b></div>
+    <div class="row"><span>Risiko bis Stop</span><b>${g.risikoEUR.toFixed(0)} €</b></div>
     ${g.faktor < 1 ? `<div class="row"><span>Halbes Risiko</span><b>${escHtml(kartenSetup(QUEUE[idx]))}</b></div>` : ''}
   </div>`;
 }
@@ -645,7 +658,7 @@ function render() {
     <div class="krbar">
       <div class="presets">${KAPITAL_PRESETS.map(v =>
         `<button type="button" data-kapital="${v}" onclick="setzeKapital(${v})">${v.toLocaleString('de-DE')} €</button>`).join('')}</div>
-      <label>Kapital <input type="number" id="kr-kapital" inputmode="decimal" placeholder="z.B. 20000" oninput="aktualisiereGroesse()"></label>
+      <label>Kapital € <input type="number" id="kr-kapital" inputmode="decimal" placeholder="z.B. 20000" oninput="aktualisiereGroesse()"></label>
       <label>Risiko % <input type="number" id="kr-risiko" inputmode="decimal" step="0.25" placeholder="1.25" oninput="aktualisiereGroesse()"></label>
       <div class="note">Grobe Schätzung ohne Exposure-Deckel/Portfolio-Limits — die Hauptapp rechnet beim Speichern verbindlich nach.</div>
     </div>
@@ -788,9 +801,9 @@ function renderEigen() {
           <label>Ticker <input id="eg-ticker" autocapitalize="characters" autocomplete="off" placeholder="z.B. HOOD" oninput="aktualisiereEigen()"></label>
           <label>Markt <select id="eg-markt" onchange="aktualisiereEigen()">${maerkte.map(m => `<option>${escHtml(m)}</option>`).join('')}</select></label>
           <label>Setup-Typ <select id="eg-setup" onchange="aktualisiereEigen()">${setupOptionen('Rebound')}</select></label>
-          <label>Einstieg <input type="number" id="eg-entry" inputmode="decimal" step="0.01" oninput="aktualisiereEigen()"></label>
-          <label>Stop <input type="number" id="eg-stop" inputmode="decimal" step="0.01" oninput="aktualisiereEigen()"></label>
-          <label>Kapital <input type="number" id="eg-kapital" inputmode="decimal" value="${escHtml(kapital)}" oninput="aktualisiereEigen()"></label>
+          <label>Einstieg (Börsenkurs) <input type="number" id="eg-entry" inputmode="decimal" step="0.01" oninput="aktualisiereEigen()"></label>
+          <label>Stop (Börsenkurs) <input type="number" id="eg-stop" inputmode="decimal" step="0.01" oninput="aktualisiereEigen()"></label>
+          <label>Kapital € <input type="number" id="eg-kapital" inputmode="decimal" value="${escHtml(kapital)}" oninput="aktualisiereEigen()"></label>
           <label>Risiko % <input type="number" id="eg-risiko" inputmode="decimal" step="0.25" value="${escHtml(risiko)}" oninput="aktualisiereEigen()"></label>
         </div>
         <div id="eg-ergebnis"></div>
@@ -821,7 +834,7 @@ function aktualisiereEigen() {
     knopf.disabled = true; knopf.textContent = '🛒 In der Hauptapp anlegen';
     return;
   }
-  const r = pruefeEigenKauf({ ...e, regime: eigenRegime(e.markt) });
+  const r = pruefeEigenKauf({ ...e, regime: eigenRegime(e.markt), entryEur: inEuro(e.ticker, e.entry), stopEur: inEuro(e.ticker, e.stop) });
   const sym = { ok: '✅', warnung: '⚠️', stop: '⛔' };
   box.innerHTML = `<div class="eg-urteil ${r.stufe}">${escHtml(r.urteil)}</div>
     <div class="eg-punkte">${r.punkte.map(x =>
@@ -836,7 +849,7 @@ function aktualisiereEigen() {
 
 function eigenKaufen() {
   const e = eigenEingaben();
-  const r = pruefeEigenKauf({ ...e, regime: eigenRegime(e.markt) });
+  const r = pruefeEigenKauf({ ...e, regime: eigenRegime(e.markt), entryEur: inEuro(e.ticker, e.entry), stopEur: inEuro(e.ticker, e.stop) });
   if (!e.ticker || r.stufe === 'stop') return;
   location.href = `../Maick's Trading System.html?neuerTrade=${enc(e.ticker)}&quelle=Kauf-Review-Eigen`
     + `&entry=${enc(e.entry)}&stop=${enc(e.stop)}&setup=${enc(e.setup)}`;
@@ -851,6 +864,7 @@ function neuStarten() {
 
 renderEigen();
 init();
+if (window.MTSWaehrung) MTSWaehrung.laden().then(() => { aktualisiereGroesse(); aktualisiereEigen(); });
 </script>
 </body>
 </html>

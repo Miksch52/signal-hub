@@ -535,6 +535,8 @@
 <!-- 📌 im Depot nur im eigenen Browser (seit 2026-12-12, assets/depot-markierung.js) -->
 <script src="/assets/gist-speicher.js" onerror="void 0"></script>
 <script src="/assets/depot-markierung.js" onerror="void 0"></script>
+<!-- Euro neben den Börsenkursen der Preisleiter (seit 2026-12-13) -->
+<script src="/assets/waehrung.js" onerror="void 0"></script>
 </head>
 <body>
 <header>
@@ -2944,6 +2946,21 @@ function skRing(pct){
     <text x="32" y="37" text-anchor="middle" font-size="15" font-weight="800" fill="var(--txt)">${pct==null?'—':pct+'%'}</text></svg>`;
 }
 
+// Börsenkurs → Euro für die Preisleiter. null bei Euro-Werten, ohne Wechselkurs
+// oder ohne assets/waehrung.js: dann bleibt es bei der Originalwährung.
+function skEuro(wert){
+  const w = SK && SK.t.currency, W = window.MTSWaehrung;
+  return (!W || !w || w==='EUR') ? null : W.inEuro(wert, w);
+}
+function skWaehrungText(){
+  const w = SK && SK.t.currency, W = window.MTSWaehrung;
+  if(!w) return 'Währung unbekannt – nur Börsenkurse.';
+  if(w==='EUR') return 'Alle Kurse in Euro.';
+  const name = w==='GBp' ? 'GBp (Pence)' : w;
+  return W && W.kurs(w) ? `Links ${name}, daneben Euro: ${W.kursText(w)}. Maßgeblich für den Stop bleibt der Börsenkurs, der Euro-Wert wandert mit dem Wechselkurs.`
+    : `Kurse in ${name}. Kein Wechselkurs verfügbar, deshalb ohne Euro-Werte.`;
+}
+
 function skLeiter(){
   const {ch, ein} = SK;
   if(!ch && !ein.entry) return '<div class="sk-quelle">Keine Kursreihe für die Preisleiter.</div>';
@@ -2965,18 +2982,21 @@ function skLeiter(){
   lab[0].ly = lab[0].y;
   const ueber = (lab[lab.length-1].ly) - (H-6); if(ueber>0) lab.forEach(x => x.ly -= ueber);
   const farbe = {ziel:'var(--ok)', entry:'var(--primary)', kurs:'var(--txt)', stop:'var(--bad)', ma:'var(--muted)'};
+  // Euro-Zeile unter dem Abstand, nur wenn der Balken hoch genug für zwei Zeilen ist
+  const delta = (wert, oy, uy, vz, f) => { const e = skEuro(wert); return e==null || uy-oy < 34 ? ''
+    : `<text x="50" y="${((oy+uy)/2+18).toFixed(1)}" text-anchor="end" font-size="10.5" fill="${f}">${vz}${skZ(e)} €</text>`; };
   let svg = '';
   if(ein.entry && ein.stop) svg += `<rect x="58" y="${y(ein.entry).toFixed(1)}" width="18" height="${(y(ein.stop)-y(ein.entry)).toFixed(1)}" fill="rgba(178,58,46,.14)"/>`
-    + `<text x="50" y="${((y(ein.entry)+y(ein.stop))/2+4).toFixed(1)}" text-anchor="end" font-size="11.5" fill="var(--bad)">−${skZ(ein.entry-ein.stop)}</text>`;
+    + `<text x="50" y="${((y(ein.entry)+y(ein.stop))/2+4).toFixed(1)}" text-anchor="end" font-size="11.5" fill="var(--bad)">−${skZ(ein.entry-ein.stop)}</text>` + delta(ein.entry-ein.stop, y(ein.entry), y(ein.stop), '−', 'var(--bad)');
   if(ein.entry && ein.ziel > ein.entry) svg += `<rect x="58" y="${y(ein.ziel).toFixed(1)}" width="18" height="${(y(ein.entry)-y(ein.ziel)).toFixed(1)}" fill="rgba(46,139,87,.14)"/>`
-    + `<text x="50" y="${((y(ein.ziel)+y(ein.entry))/2+4).toFixed(1)}" text-anchor="end" font-size="11.5" fill="var(--ok)">+${skZ(ein.ziel-ein.entry)}</text>`;
+    + `<text x="50" y="${((y(ein.ziel)+y(ein.entry))/2+4).toFixed(1)}" text-anchor="end" font-size="11.5" fill="var(--ok)">+${skZ(ein.ziel-ein.entry)}</text>` + delta(ein.ziel-ein.entry, y(ein.ziel), y(ein.entry), '+', 'var(--ok)');
   svg += `<line x1="67" y1="8" x2="67" y2="${H-8}" stroke="var(--line)" stroke-width="1"/>`;
   lab.forEach(x => {
     const f = farbe[x.art], dick = x.art==='ma' ? 1 : 2;
     svg += x.art==='kurs' ? `<circle cx="67" cy="${x.y.toFixed(1)}" r="5" fill="${f}"/>`
       : `<line x1="${x.art==='ma'?58:52}" y1="${x.y.toFixed(1)}" x2="${x.art==='ma'?76:82}" y2="${x.y.toFixed(1)}" stroke="${f}" stroke-width="${dick}"${x.art==='ziel'?' stroke-dasharray="4 3"':''}/>`;
     if(Math.abs(x.ly-x.y) > 1) svg += `<line x1="84" y1="${x.y.toFixed(1)}" x2="92" y2="${x.ly.toFixed(1)}" stroke="var(--line)" stroke-width="1"/>`;
-    svg += `<text x="96" y="${(x.ly+4).toFixed(1)}" font-size="12" fill="${f}"${x.art==='kurs'?' font-weight="700"':''}>${skZ(x.wert)} ${x.name}</text>`;
+    svg += `<text x="96" y="${(x.ly+4).toFixed(1)}" font-size="12" fill="${f}"${x.art==='kurs'?' font-weight="700"':''}>${skZ(x.wert)}${(e => e==null ? '' : ` · <tspan font-weight="700">${skZ(e)} €</tspan>`)(skEuro(x.wert))} ${x.name}</text>`;
   });
   return `<svg viewBox="0 0 320 ${H}" role="img" aria-label="Preisleiter: Kurs, Einstieg, Stop und Ziel">${svg}</svg>`;
 }
@@ -3021,6 +3041,7 @@ function skZeichne(){
   document.getElementById('sk-checks').innerHTML = P.slice().sort((a,b)=>ord[a.status]-ord[b.status])
     .map(x => `<span class="c-${x.status}"><i>${sym[x.status]}</i>${esc(x.titel)}: ${esc(x.wert)}</span>`).join('');
   document.getElementById('sk-leiter').innerHTML = skLeiter();
+  document.getElementById('sk-waehrung').textContent = skWaehrungText();
   document.getElementById('sk-quelle').textContent = SK.quelle + (SK.zielQuelle ? ' · ' + SK.zielQuelle : '');
 }
 
@@ -3065,6 +3086,8 @@ function skStandard(){
 function skStart(t, p, regime){
   SK = {t, p, regime, ch: skChart(t), fx: null, fxGeladen: false, ein: {}};
   skStandard();
+  const merk = SK;
+  if(window.MTSWaehrung && t.currency && t.currency!=='EUR') MTSWaehrung.laden().then(() => { if(SK===merk) skZeichne(); });
 }
 
 function skFundamental(fx){
@@ -3091,6 +3114,7 @@ function setupKopfBlock(){
         </div>
         <div class="sk-quelle" id="sk-quelle"></div>
         <div id="sk-leiter"></div>
+        <div class="sk-quelle" id="sk-waehrung" style="margin:8px 0 0"></div>
       </div>
     </div>
     <div class="sk-hinweis">Prozentwert = ungewichteter Mittelwert der acht Punkte, kein Backtest-Urteil und keine Kaufempfehlung. Regelprüfung vor der Order: <code>/pre-trade</code>.</div>
