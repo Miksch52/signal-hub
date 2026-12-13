@@ -526,10 +526,28 @@
   .sk-checks .c-gruen{color:var(--ok)} .sk-checks .c-gelb{color:var(--warn)} .sk-checks .c-rot{color:var(--bad)} .sk-checks .c-na{color:var(--muted2)}
   .sk-checks i{display:inline-block;width:18px;font-style:normal;font-weight:800}
   .sk-leiter svg{width:100%;height:auto;display:block}
+  /* Als Hebelpapier (seit 2026-12-13): Suchzettel + Rechner unter der Preisleiter */
+  .hb{border-top:1px solid var(--line2);margin-top:14px}
+  .hb>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px;font-size:13px;color:var(--muted)}
+  .hb>summary::-webkit-details-marker{display:none}
+  .hb>summary b{color:var(--txt);margin-right:6px}
+  .hb>summary .chev{transition:transform .15s} .hb[open]>summary .chev{transform:rotate(180deg)}
+  .hb-teile{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+  .hb-teile>div>.sk-titel{margin:4px 0 8px}
+  .hb-satz{font-size:13px;line-height:1.5;margin:0 0 8px}
+  .sk-ein input.hb-isin{width:160px}
+  .hb-tab{overflow-x:auto;margin-bottom:8px}
+  .hb-tab table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+  .hb-tab th{font-size:11px;font-weight:600;color:var(--muted);text-align:right;padding:4px 6px;border-bottom:1px solid var(--line)}
+  .hb-tab td{text-align:right;padding:6px;border-bottom:1px solid var(--line2)}
+  .hb-tab th:first-child,.hb-tab td:first-child{text-align:left;padding-left:0}
+  .hb-tab small{display:block;color:var(--muted);font-size:11px}
+  .hb-ampel{font-size:12.5px;line-height:1.45;border-radius:8px;padding:8px 10px;margin-bottom:8px}
+  .hb-gruen{background:rgba(46,139,87,.10)} .hb-gelb{background:rgba(192,138,46,.14)} .hb-rot{background:rgba(178,58,46,.12)}
   @media (max-width:720px){
     .sk-kacheln{grid-template-columns:repeat(2,minmax(0,1fr))}
     .sk-z>summary{grid-template-columns:104px minmax(0,1fr) 92px 12px;gap:8px}
-    .sk-pl{grid-template-columns:1fr}
+    .sk-pl,.hb-teile{grid-template-columns:1fr}
   }
 </style>
 <!-- 📌 im Depot nur im eigenen Browser (seit 2026-12-12, assets/depot-markierung.js) -->
@@ -3042,6 +3060,7 @@ function skZeichne(){
     .map(x => `<span class="c-${x.status}"><i>${sym[x.status]}</i>${esc(x.titel)}: ${esc(x.wert)}</span>`).join('');
   document.getElementById('sk-leiter').innerHTML = skLeiter();
   document.getElementById('sk-waehrung').textContent = skWaehrungText();
+  hbZeichne();
   document.getElementById('sk-quelle').textContent = SK.quelle + (SK.zielQuelle ? ' · ' + SK.zielQuelle : '');
 }
 
@@ -3096,6 +3115,196 @@ function skFundamental(fx){
   skZeichne();
 }
 
+// --- HEBEL-KERN: Anfang (reine Rechnung, Test: tests/test-hebel-rechner.js) ---
+// Turbos und Knock-outs, nur long. Papierkurs = (Basiswert − Basispreis) ×
+// Bezugsverhältnis ÷ Wechselkurs. Ohne Aufgeld, Spread und Finanzierungskosten;
+// Optionsscheine und Faktor-Zertifikate folgen einer anderen Formel.
+// Reine Anzeige, geht in keinen Score und kein Setup ein (seit 2026-12-13).
+const HB_PUFFER = 1;            // Knock-out mindestens einen weiteren Stop-Abstand unter dem Stop (Risikoentscheidung)
+const HB_PUFFER_PCT = 5;        // … und mindestens 5 % des Einstiegs: bei engen Stops reicht sonst eine normale Tagesbewegung
+const HB_RISIKO_EUR = 300;      // 1R wie MTS_KC_R_EUR der Hauptapp
+
+function hbZahl(text){
+  let s = String(text ?? '').trim().replace(/[\s€$]/g, '');
+  if(s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  const v = /^\d*\.?\d+$/.test(s) ? parseFloat(s) : NaN;
+  return v > 0 ? v : null;
+}
+// „0,1“, „10:1“, „1:10“ und „10“ meinen dasselbe: zehn Papiere je Aktie.
+function hbVerhaeltnis(text){
+  const t = String(text ?? '').split(/[:/]/);
+  if(t.length === 2){ const a = hbZahl(t[0]), b = hbZahl(t[1]); return a && b ? Math.min(a, b) / Math.max(a, b) : null; }
+  const v = hbZahl(text);
+  return v == null ? null : v > 1 ? 1/v : v;
+}
+// Was der onvista-Name hergibt: Richtung, Mini oder Turbo, Basispreis am Ende.
+// „0271“ u. Ä. sind Laufnummern, keine Preise.
+function hbName(name){
+  const n = String(name || '');
+  const m = n.match(/(?:^|\s)((?:[1-9]\d*|0)(?:[.,]\d+)?)\s*$/);
+  return {
+    short: /\b(short|put|bear|turbop|minis|minibe)\b/i.test(n),
+    mini: /\bmini/i.test(n),
+    fremd: /\bfaktor|\bfactor|discount|bonus|optionsschein/i.test(n),
+    basis: m ? hbZahl(m[1]) : null,
+  };
+}
+// Bezugsverhältnis aus dem Papierkurs: nur Zehnerpotenzen, nur wenn es klar passt.
+function hbVerhaeltnisAus(kurs, basis, preis, fx){
+  if(!(kurs > basis) || !(preis > 0) || !(fx > 0)) return null;
+  const roh = preis * fx / (kurs - basis);
+  const b = [1, .1, .01, .001].find(x => roh / x > .6 && roh / x < 1.8);
+  return b ?? null;
+}
+// Höchste Knock-out-Schwelle, die noch genug Luft unter dem Stop lässt.
+function hbKoMax(entry, stop){ return stop - Math.max(HB_PUFFER * (entry - stop), HB_PUFFER_PCT/100 * entry); }
+// Suchzettel: höchste vertretbare Knock-out-Schwelle und was daraus folgt.
+function hbSuche(e){
+  const abstand = e.entry - e.stop;
+  if(!(e.stop > 0) || !(abstand > 0)) return null;
+  const koMax = hbKoMax(e.entry, e.stop);
+  if(!(koMax > 0)) return null;
+  const hebelMax = e.entry / (e.entry - koMax), pct = abstand / e.entry;
+  const zeile = (h, max) => ({hebel: h, max: !!max, ko: e.entry * (1 - 1/h), verlustPct: h * pct * 100, einsatz: e.risiko / (h * pct)});
+  return {koMax, hebelMax, zeilen: [2, 3, 5].filter(h => h < hebelMax * .95).map(h => zeile(h)).concat(zeile(hebelMax, true))};
+}
+// e = {entry, stop, ziel, basis, ko, bv, risiko, fx} – Kurse in Börsenwährung, fx = Einheiten je Euro
+function hbRechne(e){
+  if(!(e.entry > 0) || !(e.stop > 0) || e.stop >= e.entry) return {fehler: 'Erst oben Einstieg und Stop eintragen (Stop unter dem Einstieg).'};
+  if(!(e.fx > 0)) return {fehler: 'Kein Wechselkurs verfügbar, deshalb keine Papierkurse.'};
+  if(!(e.basis > 0) || !(e.bv > 0)) return {fehler: ''};
+  const ko = e.ko > 0 ? e.ko : e.basis;
+  if(e.basis >= e.entry) return {fehler: 'Der Basispreis liegt nicht unter dem Einstieg. Das ist kein Long-Papier oder es ist beim Einstieg schon ausgeknockt.'};
+  if(ko < e.basis) return {fehler: 'Die Knock-out-Schwelle liegt bei Long-Papieren nie unter dem Basispreis.'};
+  if(ko >= e.entry) return {fehler: 'Die Knock-out-Schwelle liegt nicht unter dem Einstieg, das Papier wäre dort schon wertlos.'};
+  const preis = x => x > 0 ? (x <= ko ? 0 : (x - e.basis) * e.bv / e.fx) : null;
+  const p = {entry: preis(e.entry), stop: preis(e.stop), ziel: preis(e.ziel)};
+  const verlust = p.entry - p.stop;
+  const stueck = e.risiko > 0 ? Math.floor(e.risiko / verlust + 1e-9) : 0;
+  return {
+    preise: p, ko, hebel: e.entry / (e.entry - e.basis),
+    stopPct: -verlust / p.entry * 100, zielPct: p.ziel == null ? null : (p.ziel / p.entry - 1) * 100,
+    stueck, einsatz: stueck * p.entry, risiko: stueck * verlust,
+    aktien: Math.floor(e.risiko * e.fx / (e.entry - e.stop) + 1e-9),
+    // rot: Knock-out vor dem Stop. Gerechnet wird dann mit Totalverlust.
+    stufe: e.stop <= ko ? 'rot' : ko > hbKoMax(e.entry, e.stop) * (1 + 1e-9) ? 'gelb' : 'gruen',
+  };
+}
+// --- HEBEL-KERN: Ende ---
+
+let HB = null;   // {mini} zum geladenen Papier
+function hbWert(id){ const el = document.getElementById(id); return el ? el.value : ''; }
+// Emittenten geben Londoner Basispreise in Pfund an, die Börse notiert in Pence.
+function hbBoerse(text, entry){
+  const v = hbZahl(text);
+  return v && SK.t.currency==='GBp' && entry && v < entry/20 ? v*100 : v;
+}
+function hbTabelle(kopf, zeilen){
+  return `<div class="hb-tab"><table><thead><tr>${kopf.map(k=>`<th>${k}</th>`).join('')}</tr></thead><tbody>`
+    + zeilen.map(z=>`<tr>${z.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('') + '</tbody></table></div>';
+}
+
+function hbZeichne(){
+  const such = document.getElementById('hb-suche'), erg = document.getElementById('hb-ergebnis');
+  if(!SK || !such || !erg) return;
+  const {ein, t} = SK, w = t.currency || '', risiko = hbZahl(hbWert('hb-risiko')) || 0;
+  const W = window.MTSWaehrung, fx = w==='EUR' ? 1 : W ? W.kurs(w) : null;
+  const eur = v => skZ(v) + ' €', rund = v => skZ(v, 0) + ' €';
+  const s = hbSuche({entry: ein.entry, stop: ein.stop, risiko});
+  such.innerHTML = !s ? '<div class="sk-quelle">Erst oben Einstieg und Stop eintragen, dann steht hier, wonach du beim Broker suchst.</div>'
+    : `<p class="hb-satz">Long, Knock-out-Schwelle <b>höchstens ${skZ(s.koMax)} ${esc(w)}</b>, also Hebel bis etwa <b>${skZ(s.hebelMax,1)}</b>. Damit bleibt unter deinem Stop genug Luft: derselbe Abstand noch einmal, mindestens 5 %.</p>`
+      + hbTabelle(['Hebel', `Knock-out um (${esc(w)})`, 'Verlust am Stop', risiko ? `Einsatz bei ${rund(risiko)} Risiko` : 'Einsatz'],
+        s.zeilen.map(z => [`${skZ(z.hebel,1)}${z.max?' (Grenze)':''}`, skZ(z.ko), `−${skZ(z.verlustPct,0)} %`, risiko ? rund(z.einsatz) : '—']));
+
+  const basis = hbBoerse(hbWert('hb-basis'), ein.entry), ko = hbBoerse(hbWert('hb-ko'), ein.entry), bv = hbVerhaeltnis(hbWert('hb-bv'));
+  const r = hbRechne({entry: ein.entry, stop: ein.stop, ziel: ein.ziel, basis, ko, bv, risiko, fx});
+  if(r.fehler != null){
+    erg.innerHTML = `<div class="sk-quelle">${esc(r.fehler || 'Basispreis und Bezugsverhältnis eintragen oder die ISIN laden.')}</div>`;
+    return;
+  }
+  const euro = v => w==='EUR' ? '' : ` <small>${eur(v/fx)}</small>`;
+  // Mini ohne eingetragene Schwelle: nie grün, der echte Knock-out liegt höher als der Basispreis.
+  const offen = HB && HB.mini && !ko && r.stufe==='gruen';
+  const ampel = offen ? 'Knock-out-Schwelle fehlt noch: Bei Mini-Futures liegt sie über dem Basispreis. Bitte aus dem Datenblatt eintragen.' : {
+    rot: `Knock-out (${skZ(r.ko)}) liegt auf oder über deinem Stop: Das Papier ist weg, bevor der Stop greift. Gerechnet ist deshalb mit Totalverlust.`,
+    gelb: `Knock-out (${skZ(r.ko)}) liegt nah unter deinem Stop. Schon eine kleine Kurslücke kann das Papier auslöschen.`,
+    gruen: `Knock-out (${skZ(r.ko)}) liegt mit Luft unter deinem Stop.`}[r.stufe];
+  const hinweise = [];
+  if(risiko && !r.stueck) hinweise.push('Das Risiko reicht nicht für ein Stück.');
+  if(w==='GBp' && basis !== hbZahl(hbWert('hb-basis'))) hinweise.push(`Basispreis als Pfund gelesen und in Pence umgerechnet (${skZ(basis)}).`);
+  erg.innerHTML = `<div class="hb-ampel hb-${offen ? 'gelb' : r.stufe}">${esc(ampel)}</div>`
+    + hbTabelle(['', `Aktie (${esc(w)})`, 'Hebelpapier', 'Änderung'], [
+      ['Einstieg', skZ(ein.entry)+euro(ein.entry), `<b>${eur(r.preise.entry)}</b>`, `Hebel ${skZ(r.hebel,1)}`],
+      ['Stop', skZ(ein.stop)+euro(ein.stop), `<b>${eur(r.preise.stop)}</b>`, `<span class="t-bad">−${skZ(-r.stopPct,0)} %</span>`]]
+      .concat(r.preise.ziel!=null && ein.ziel>ein.entry ? [['Ziel', skZ(ein.ziel)+euro(ein.ziel), `<b>${eur(r.preise.ziel)}</b>`, `<span class="t-ok">+${skZ(r.zielPct,0)} %</span>`]] : []))
+    + (r.stueck ? `<p class="hb-satz"><b>${skZ(r.stueck,0)} Stück</b> für ${rund(r.einsatz)} Einsatz, Verlust am Stop ${rund(r.risiko)}. Mit der Aktie selbst wären es bei gleichem Risiko ${skZ(r.aktien,0)} Stück.
+      Bei einer Kurslücke unter den Knock-out ist der ganze Einsatz weg, also bis zu ${rund(r.einsatz)}.</p>` : '')
+    + hinweise.map(h => `<div class="sk-quelle">⚠️ ${esc(h)}</div>`).join('');
+}
+
+async function hbLaden(){
+  const info = document.getElementById('hb-info'), isin = hbWert('hb-isin').toUpperCase().replace(/\s/g, '');
+  const sag = t => { info.textContent = t; };
+  if(!/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(isin)) return sag('Bitte die zwölfstellige ISIN eintragen, zum Beispiel DE000… (nicht die WKN).');
+  const merk = SK;
+  sag('Lädt …');
+  let d = null;
+  try {
+    const r = await fetch(MTS_PROXY + 'derivat-kurs?isin=' + isin, {signal: AbortSignal.timeout(20000)});
+    d = await r.json();
+  } catch(e) { /* Meldung unten */ }
+  if(SK !== merk) return;   // inzwischen anderer Ticker
+  // Alte Vorschläge leeren: sonst rechnete das neue Papier mit Werten des vorigen.
+  ['hb-basis','hb-ko','hb-bv'].forEach(id => { document.getElementById(id).value = ''; });
+  HB = null;
+  const n = d && d.name ? hbName(d.name) : null;
+  if(!n || d.isin !== isin){ hbZeichne(); return sag('Papier nicht gefunden oder onvista gerade nicht erreichbar. Werte bitte aus dem Datenblatt eintragen.'); }
+  HB = {mini: n.mini};
+  const alt = d.stand ? (Date.now() - Date.parse(d.stand)) / 864e5 : null;
+  const teile = [`${d.name}${d.preis > 0 ? ` · ${skZ(d.preis, d.preis < .1 ? 3 : 2)} €` : ''}${d.stand ? ' · Stand ' + new Date(d.stand).toLocaleString('de-DE', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}) : ''}.`];
+  if(n.short || n.fremd){
+    hbZeichne();
+    return sag(teile[0] + (n.short ? ' Das ist ein Short-Papier, der Rechner gilt nur für Long.' : ' Für diese Papierart gilt die Formel nicht.'));
+  }
+  const kurs = SK.ch && SK.ch.kurs, W = window.MTSWaehrung, fx = SK.t.currency==='EUR' ? 1 : W ? W.kurs(SK.t.currency) : null;
+  const basis = hbBoerse(n.basis, SK.ein.entry || kurs), text = v => String(v).replace('.', ',');
+  if(d.preis > 0 && d.preis <= .002 || (basis && kurs && kurs <= basis)) teile.push('⛔ Sieht ausgeknockt aus.');
+  else if(alt > 4) teile.push('⚠️ Der Kurs ist alt, das Papier wird womöglich nicht mehr gehandelt.');
+  if(n.basis) document.getElementById('hb-basis').value = text(n.basis);
+  const bv = basis ? hbVerhaeltnisAus(kurs, basis, d.preis, fx) : null;
+  if(bv) document.getElementById('hb-bv').value = text(bv);
+  teile.push(n.basis ? `Basispreis aus dem Namen${bv ? ', Bezugsverhältnis aus dem Kurs geschätzt' : ', Bezugsverhältnis bitte eintragen'}. Basiswert und Zahlen mit dem Datenblatt vergleichen, der Basispreis steigt bei Open-End-Papieren mit der Zeit.`
+    : 'Im Namen steht kein Basispreis, bitte aus dem Datenblatt eintragen.');
+  sag(teile.join(' '));
+  hbZeichne();
+}
+function hbRisiko(){
+  try { localStorage.setItem('mtsHebelRisiko', hbWert('hb-risiko')); } catch(e) {}
+  hbZeichne();
+}
+function hbBlock(){
+  let risiko = null;
+  try { risiko = hbZahl(localStorage.getItem('mtsHebelRisiko')); } catch(e) {}
+  HB = null;
+  return `<details class="hb" id="hb">
+      <summary><span><b>Als Hebelpapier</b> Suchzettel und Rechner für Turbos und Knock-outs</span><span class="chev">▾</span></summary>
+      <div class="sk-ein"><label>Risiko bis zum Stop (€)<input id="hb-risiko" inputmode="decimal" value="${risiko || HB_RISIKO_EUR}" oninput="hbRisiko()"></label></div>
+      <div class="hb-teile">
+        <div><div class="sk-titel">1 · Wonach suchen</div><div id="hb-suche"></div></div>
+        <div><div class="sk-titel">2 · Papier durchrechnen</div>
+          <div class="sk-ein"><label>ISIN (optional)<input id="hb-isin" class="hb-isin" autocapitalize="characters" autocomplete="off" spellcheck="false" onkeydown="if(event.key==='Enter')hbLaden()"></label>
+            <button type="button" onclick="hbLaden()">Papier laden</button></div>
+          <div class="sk-quelle" id="hb-info" aria-live="polite"></div>
+          <div class="sk-ein">
+            <label>Basispreis<input id="hb-basis" inputmode="decimal" oninput="hbZeichne()"></label>
+            <label>Knock-out<input id="hb-ko" inputmode="decimal" placeholder="= Basis" oninput="hbZeichne()"></label>
+            <label>Bezugsverh.<input id="hb-bv" placeholder="0,1" oninput="hbZeichne()"></label></div>
+          <div id="hb-ergebnis"></div></div>
+      </div>
+      <div class="sk-hinweis">Näherung zum heutigen Wechselkurs, ohne Aufgeld, Spread und Finanzierungskosten; nur Long-Turbos, Knock-outs und Minis, keine Optionsscheine oder Faktor-Zertifikate. Nicht für jeden Wert gibt es Papiere. Bei Rebound und Trendwende gilt halbes Risiko. Keine Kaufempfehlung.</div>
+    </details>`;
+}
+
 function setupKopfBlock(){
   return `<section class="sk" id="sk" aria-label="Setup-Check">
     <div id="sk-inhalt"></div>
@@ -3117,6 +3326,7 @@ function setupKopfBlock(){
         <div class="sk-quelle" id="sk-waehrung" style="margin:8px 0 0"></div>
       </div>
     </div>
+    ${hbBlock()}
     <div class="sk-hinweis">Prozentwert = ungewichteter Mittelwert der acht Punkte, kein Backtest-Urteil und keine Kaufempfehlung. Regelprüfung vor der Order: <code>/pre-trade</code>.</div>
   </section>`;
 }
