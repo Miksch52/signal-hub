@@ -505,6 +505,8 @@ function top10Html(d){
     const ts = x.top_setup ? '<span class="chip gruen">Top-Setup</span>' : '';
     const warn = (x.warnungen || []).map(w => `<span class="chip gelb">${esc(w)}</span>`).join('');
     return `<tr><td class="rang10">${i + 1}</td><td>${tkKnopf(x.ticker, x.name)}<div class="nm10">${esc(x.name || '')} · ${esc(x.markt || '')}</div>` +
+      (x.sektor_de || x.branche_de ? `<div class="nm10">${esc([x.sektor_de, x.branche_de].filter(Boolean).join(' · '))}</div>` : '') +
+      (x.ausloeser ? `<div class="nm10">⚡ ${esc(x.ausloeser.text)}</div>` : '') +
       `<div class="chips">${ts}${cs}${warn}</div></td>` +
       `<td class="r">${zahl(x.score, 0)}</td><td>${esc(x.pivot_status || '')}<div class="nm10">${ab} Pivot</div></td>` +
       `<td class="r">${zahl(x.stop_pct, 1)} %</td><td class="r">${x.crv != null ? zahl(x.crv, 1) : '–'}</td></tr>`;

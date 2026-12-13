@@ -131,6 +131,25 @@ def test_schreibt_json_und_js():
     print("ok  Ausgabedateien    -> json+js korrekt geschrieben")
 
 
+def test_top10_fuellt_freie_plaetze_ohne_forward_test():
+    with tempfile.TemporaryDirectory() as td:
+        _tmp_umleiten(td)
+        json.dump({"setups": [{"ticker": "AAPL", "name": "Apple", "markt": "USA", "preis": 200.0}]},
+                   open(pfade.SIGNAL_HUB_TOP_SETUPS_JSON, "w"))
+        json.dump({"liste": [{"ticker": "AAPL", "name": "Apple", "markt": "USA"}]
+                   + [{"ticker": f"T{i}", "name": f"T{i}", "markt": "USA"} for i in range(20)]},
+                   open(os.path.join(td, "top10.json"), "w"))
+        liste = [w["ticker"] for w in katalysator._abfrage_liste()]
+        assert liste[:2] == ["AAPL", "T0"] and len(liste) == katalysator.MAX_TICKER
+        # Forward-Test zaehlt nur die Top-Setups
+        json.dump({"katalysatoren": {"AAPL": {"klasse": "zahlen"}, "T0": {"klasse": "keiner"}}},
+                   open(pfade.KATALYSATOR_JSON, "w"))
+        with mock.patch.object(katalysator_backtest.kursdaten, "hole_chart_cached", return_value=None):
+            katalysator_backtest.log_heute()
+        assert [e["ticker"] for e in json.load(open(pfade.KATALYSATOR_LOGBUCH))] == ["AAPL"]
+    print("ok  Top 10            -> fuellt freie Plaetze, nicht im Forward-Test")
+
+
 def test_tages_gate_verhindert_zweiten_lauf():
     with tempfile.TemporaryDirectory() as td:
         _tmp_umleiten(td)
