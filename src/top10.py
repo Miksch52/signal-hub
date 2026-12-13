@@ -20,6 +20,12 @@ hoehere Pivot-Qualitaet.
 Warnungen (kein Ausschluss): Quartalszahlen in <= 10 Tagen, Marktampel nicht
 gruen (Kaufpause), Stop ueber 8 % (kein Depothinweis: die Datei ist oeffentlich).
 
+Anzeigefelder seit 2026-12-13: sektor_de/branche_de (aus pivot.json), kennzahlen
+(Pflichtpunkte + Code 33 mit ok True/False/None), canslim.buchstaben und
+ausloeser (was den Einstieg ausloest). Alles nur Darstellung vorhandener Werte,
+Auswahl und Reihenfolge bleiben unveraendert. News kommen nicht von hier,
+sondern aus Price-Action-Hub/src/katalysator.py (top_setups_katalysator.js).
+
 Forward-Test (seit 2026-12-12): log_felder() liefert je Pivot-Wert die Felder,
 die pivot_backtest.py --log mitschreibt; ausgewertet in pivot_backtest.evaluate
 (Kohorten TOP10_*). Design mit dem statistik-skeptiker abgestimmt, siehe dort.
@@ -36,6 +42,7 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 if HIER not in sys.path:
     sys.path.insert(0, HIER)
 import pfade  # noqa: E402
+import pivot  # noqa: E402
 
 TOP10_JSON = os.path.join(pfade.DATA, "top10.json")
 TOP10_JS = os.path.join(pfade.DATA, "top10.js")
@@ -93,6 +100,47 @@ def pruefe(sig, pv):
     return fehlt
 
 
+def ausloeser(pv, waehrung):
+    """Was den Einstieg ausloest: die Ausbruch-Bedingung der Pivot-Engine
+    (pivot.BREAKOUT_VOL) und das obere Ende der Kaufzone (MAX_UEBER_PIVOT)."""
+    p = pv.get("pivot")
+    if not isinstance(p, (int, float)) or p <= 0:
+        return None
+    w = f" {waehrung}" if waehrung else ""
+    bis = round(p * (1 + MAX_UEBER_PIVOT / 100), 2)
+    vol = pv.get("vol_surge")
+    if pv.get("pivot_status") == "BREAKOUT":
+        mit = f" mit {_z(vol)}-fachem Volumen" if isinstance(vol, (int, float)) else ""
+        text = f"Ausgelöst: Ausbruch über {_z(p, 2)}{w}{mit}. Kaufzone bis {_z(bis, 2)}{w}"
+    else:
+        text = (f"Noch offen: Ausbruch über {_z(p, 2)}{w} mit mindestens {_z(pivot.BREAKOUT_VOL)}-fachem "
+                f"Volumen. Kaufzone bis {_z(bis, 2)}{w}")
+    return {"ausgeloest": pv.get("pivot_status") == "BREAKOUT", "ab": p, "bis": bis,
+            "volumen": vol, "volumen_min": pivot.BREAKOUT_VOL, "text": text}
+
+
+def kennzahlen(sig, pv):
+    """Pflichtpunkte (in der Liste immer erfuellt) und Code 33 (None = keine Daten)."""
+    ab = abstand_zum_pivot(pv)
+    aus = [
+        {"name": "Trend-Template", "ok": True, "text": f"{MIN_TT}/{MIN_TT}"},
+        {"name": "RS", "ok": True, "text": str(sig.get("rs_rating"))},
+        {"name": "Pivot", "ok": True, "text": f"{_z(abs(ab))} % {'unter' if ab < 0 else 'über'}"},
+        {"name": "Stop", "ok": True, "text": f"{_z(pv.get('stop_pct'))} %"},
+    ]
+    c = sig.get("code33") or {}
+    if c.get("verfuegbar") and isinstance(c.get("anzahl_erfuellt"), int):
+        teile = [f"{n} {'+' if c[k] >= 0 else '−'}{_z(abs(c[k]))} {e}" for n, k, e in
+                 (("Gewinn" if c.get("eps_ersatz") else "EPS", "eps_yoy_pct", "%"),
+                  ("Umsatz", "umsatz_yoy_pct", "%"), ("Marge", "marge_delta_pp", "Pp."))
+                 if isinstance(c.get(k), (int, float))]
+        aus.append({"name": "Code 33", "ok": c["anzahl_erfuellt"] == 3,
+                    "text": f"{c['anzahl_erfuellt']}/3", "detail": ", ".join(teile)})
+    else:
+        aus.append({"name": "Code 33", "ok": None, "text": "keine Daten"})
+    return aus
+
+
 def eintrag(sig, pv, crv, top_setup):
     cs = sig.get("canslim") or {}
     earn = sig.get("earnings") or pv.get("earnings") or {}
@@ -124,6 +172,8 @@ def eintrag(sig, pv, crv, top_setup):
         "name": sig.get("name"),
         "markt": sig.get("markt"),
         "sektor": sig.get("sektor"),
+        "sektor_de": pv.get("sektor_de") or sig.get("sektor"),
+        "branche_de": pv.get("branche_de") or sig.get("branche"),
         "preis": sig.get("preis"),
         "waehrung": sig.get("currency"),
         "score": sig.get("score"),
@@ -135,8 +185,11 @@ def eintrag(sig, pv, crv, top_setup):
         "stop_pct": sp,
         "qualitaet": pv.get("qualitaet"),
         "crv": (crv or {}).get("crv"),
-        "canslim": ({"erfuellt": cs.get("erfuellt"), "bekannt": cs.get("bekannt"), "kurz": cs.get("kurz")}
+        "canslim": ({"erfuellt": cs.get("erfuellt"), "bekannt": cs.get("bekannt"), "kurz": cs.get("kurz"),
+                     "gesamt": cs.get("gesamt"), "buchstaben": cs.get("buchstaben")}
                     if cs.get("buchstaben") else None),
+        "kennzahlen": kennzahlen(sig, pv),
+        "ausloeser": ausloeser(pv, sig.get("currency")),
         "konfluenz": len(unabh),
         "top_setup": bool(top_setup),
         "earnings_tage": et,

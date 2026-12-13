@@ -29,6 +29,7 @@ from datetime import datetime, timedelta, timezone
 
 import pfade
 import pivot
+import universum
 
 RANG = {"BREAKOUT": 0, "ARMED": 1, "WATCH": 2, "CHEAT": 3}
 HISTORY_TAGE = 15   # Kalendertage, ueber die pivot_history.json zurueckschaut
@@ -85,6 +86,10 @@ def auswerten(limit=None, armed_schwelle=0, cheat_aktiv=True):
             "markt": t.get("markt"),
             "sektor": t.get("sektor"),
             "branche": t.get("branche"),
+            # Deutsche Bezeichnungen (seit 2026-12-13), eine Quelle fuer top10.py
+            # und Price-Action-Hub/top_setups.py; ohne Zuordnung Originaltext.
+            "sektor_de": universum.SEKTOREN.get(universum.sektor_schluessel(t.get("sektor"))) or t.get("sektor"),
+            "branche_de": universum.branchengruppe(t.get("branche")) or t.get("branche"),
             "preis": t.get("preis"),
             "currency": t.get("currency"),
             "score": t.get("score"),           # bestehender Stage-2-Score (Referenz)

@@ -88,3 +88,42 @@ def test_log_felder_rang_ueber_zehn():
     f = top10.log_felder({"treffer": sigs}, {"treffer": [piv(s["ticker"]) for s in sigs]})
     assert f["T10"]["rang_unter_bestanden"] == 11 and f["T10"]["top10_rang"] is None
     assert f["T09"]["top10_rang"] == 10
+
+
+def test_anzeigefelder_sektor_kennzahlen_canslim():
+    p = piv("X")
+    p.update(sektor_de="Basiskonsum", branche_de="Nahrungsmittel")
+    bs = {"C": {"ok": None, "text": "keine Quartalszahlen"}, "L": {"ok": True, "text": "RS-Rating 90"}}
+    e = lauf([sig("X", canslim={"erfuellt": 1, "bekannt": 1, "gesamt": 7, "kurz": "x", "buchstaben": bs},
+                  code33={"verfuegbar": True, "anzahl_erfuellt": 1, "eps_yoy_pct": 17.8, "umsatz_yoy_pct": 8.8,
+                          "marge_delta_pp": -0.1, "eps_ersatz": "nettogewinn"})], [p])["liste"][0]
+    assert (e["sektor_de"], e["branche_de"]) == ("Basiskonsum", "Nahrungsmittel")
+    assert e["canslim"]["buchstaben"] == bs and e["canslim"]["gesamt"] == 7
+    k = {x["name"]: x for x in e["kennzahlen"]}
+    assert all(k[n]["ok"] is True for n in ("Trend-Template", "RS", "Pivot", "Stop"))
+    assert k["Code 33"]["ok"] is False and k["Code 33"]["detail"] == "Gewinn +17,8 %, Umsatz +8,8 %, Marge −0,1 Pp."
+
+
+def test_code33_ohne_daten_ist_unbekannt_nicht_verfehlt():
+    k = lauf([sig("X")], [piv("X")])["liste"][0]["kennzahlen"][-1]
+    assert k["name"] == "Code 33" and k["ok"] is None
+
+
+def test_ausloeser_offen_und_ausgeloest():
+    b = piv("B", status="BREAKOUT")
+    b["vol_surge"] = 2.21
+    l = {x["ticker"]: x["ausloeser"] for x in lauf([sig("A", currency="EUR"), sig("B")], [piv("A"), b])["liste"]}
+    assert l["A"]["ausgeloest"] is False and l["A"]["bis"] == 10.5
+    assert l["A"]["text"].startswith("Noch offen: Ausbruch über 10,00 EUR mit mindestens 1,4-fachem Volumen")
+    assert l["B"]["ausgeloest"] is True and "2,2-fachem" in l["B"]["text"]
+
+
+def test_pivot_screener_liefert_deutsche_bezeichnungen(monkeypatch):
+    import pivot_screener as ps
+    monkeypatch.setattr(ps, "lade_signals", lambda: {"treffer": [
+        {"ticker": "X", "chart": {"c": [1]}, "sektor": "Consumer Defensive", "branche": "Packaged Foods"},
+        {"ticker": "Y", "chart": {"c": [1]}, "sektor": "Neuland", "branche": None}]})
+    monkeypatch.setattr(ps.pivot, "klassifiziere", lambda *a, **k: {"status": "ARMED", "armed_score": 50})
+    x, y = ps.auswerten()[0]
+    assert (x["sektor_de"], x["branche_de"]) == ("Basiskonsum", "Nahrungsmittel")
+    assert (y["sektor_de"], y["branche_de"]) == ("Neuland", None)
