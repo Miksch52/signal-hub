@@ -45,7 +45,7 @@ FLAGGE = {"USA": "US", "Europa": "EU"}
 # Reine Benachrichtigungs-Entscheidung - am Score und an den Signalen aendert
 # das nichts. config.json -> benachrichtigung.training_bis ueberschreibt das
 # Datum; ein leerer Wert schaltet die Drosselung ab.
-TRAINING_BIS_STANDARD = "2027-01-03"
+TRAINING_BIS_STANDARD = "2027-02-28"   # Ende Phase 2 (Phase 1: 2027-01-03)
 
 
 def training_aktiv(bcfg, heute=None):

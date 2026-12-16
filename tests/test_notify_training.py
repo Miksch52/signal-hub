@@ -9,8 +9,10 @@ import notify  # noqa: E402
 
 def test_standard_bis_trainingsende():
     assert notify.training_aktiv({}, datetime.date(2026, 11, 12))
-    assert notify.training_aktiv({}, datetime.date(2027, 1, 3))
-    assert not notify.training_aktiv({}, datetime.date(2027, 1, 4))
+    assert notify.training_aktiv({}, datetime.date(2027, 1, 3))   # Phase 1 letzter Tag
+    assert notify.training_aktiv({}, datetime.date(2027, 1, 4))   # Phase 2 erster Tag
+    assert notify.training_aktiv({}, datetime.date(2027, 2, 28))  # Phase 2 letzter Tag
+    assert not notify.training_aktiv({}, datetime.date(2027, 3, 1))
 
 
 def test_config_ueberschreibt_und_schaltet_ab():
