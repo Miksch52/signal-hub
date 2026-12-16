@@ -148,6 +148,18 @@ def test_baue_filtert_fremdtext_und_ungueltige_symbole():
         assert "<" not in z[0][feld] and ">" not in z[0][feld] and '"' not in z[0][feld]
 
 
+def test_scan_zeiten_sind_die_echten_laufzeiten():
+    z = [{"symbol": "A"}]
+    hub = {"markets": {"us": {"generated": "2026-12-15 23:22", "rows": z},
+                       "eu_a": {"generated": "2026-12-15 23:30", "rows": z},
+                       "eu_b": {"generated": "2026-12-11 23:30", "rows": z}}}
+    assert universum.scan_zeiten(hub) == {"us": "2026-12-15 23:22", "eu": "2026-12-11 23:30"}
+    # unbekannt bleibt unbekannt, nie die Schreibzeit als Ersatz
+    assert universum.scan_zeiten({"markets": {"us": {"generated": "<b>", "rows": z}}}) == {}
+    assert universum.scan_zeiten({"markets": {"us": {"generated": "2026-12-15 23:22", "rows": []}}}) == {}
+    assert universum.scan_zeiten(None) == {}
+
+
 def test_abdeckung_zaehlt_je_markt():
     z = [{"m": "us", "k": "XLK"}, {"m": "us", "k": None}, {"m": "eu", "k": "XLE"}]
     a = universum.abdeckung(z)
