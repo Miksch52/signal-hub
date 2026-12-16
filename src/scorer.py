@@ -1569,6 +1569,10 @@ def ueber_monats_ema(m_closes, periode=MONATS_EMA_PERIODE):
         return None
     return m_closes[-1] > letzter
 
+def abstand_pct(kurs, schnitt):
+    """Abstand des Kurses zu einem Durchschnitt in Prozent (+ = darueber)."""
+    return round((kurs / schnitt - 1) * 100, 1) if kurs and schnitt else None
+
 def yahoo_monatskerzen(symbol):
     """Monats-Schlusskurse (10 Jahre) eines Symbols oder [] bei Fehler.
 
@@ -1742,7 +1746,12 @@ def _index_trend_status(idx_closes, m_closes=None):
         state = 1
     return {"state": state, "ueber_ma50": ueber50, "ueber_ma200": ueber200,
             "sma50_ueber_sma200": s50_ueber_s200, "ma200_steigt": steigt,
-            "ueber_ema10_monat": ema10m}
+            "ueber_ema10_monat": ema10m,
+            # Reine Anzeige (Startseite, heute.html), geht in keine Einstufung
+            # ein. Gleiche Felder wie marktampel.js::evaluateIndex.
+            "abstand": {"ma50": abstand_pct(p, s50), "ma200": abstand_pct(p, s200),
+                        "ema10m": abstand_pct(m_closes[-1], ema(m_closes, MONATS_EMA_PERIODE)[-1])
+                        if ema10m is not None else None}}
 
 
 def markt_regime(idx_liste, monats_liste=None):
@@ -1833,7 +1842,7 @@ def markt_regime(idx_liste, monats_liste=None):
     elif ftd and ftd["day"] is not None:
         sentiment_teile.append(f"Follow-Through Day an Tag {ftd['day']} bestätigt (+{ftd['gain_pct']} %).")
 
-    return {"ampel": a, "hinweis": hinweis, "detail": detail,
+    return {"ampel": a, "hinweis": hinweis, "detail": detail, "abstand": leit["abstand"],
             "distribution_days": dist_count, "distribution_state": dist_state,
             "follow_through": ftd, "sentiment_warnung": sentiment_warnung,
             "sentiment_hinweis": " ".join(sentiment_teile)}
