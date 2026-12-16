@@ -278,11 +278,30 @@ def _json(pfad):
 # ---------------------------------------------------------------------------
 # Quellen einlesen
 # ---------------------------------------------------------------------------
-def lade_trendscreener():
-    """[(markt 'us'|'eu', Zeile)] aus der Trend-Screener-signals.json."""
+def _trendscreener_roh():
     pfad = pfade.LOKAL_TRENDSCREENER if os.path.exists(pfade.LOKAL_TRENDSCREENER) \
         else pfade.EXTERN_TRENDSCREENER
-    hub = _json(pfad) if os.path.exists(pfad) else None
+    return _json(pfad) if os.path.exists(pfad) else None
+
+
+def scan_zeiten(hub):
+    """{'us'|'eu': 'JJJJ-MM-TT HH:MM'} - wann der Trend-Screener die Kurse
+    wirklich geholt hat (seit 2026-12-16). 'stand' der Ausgabe ist nur die
+    Schreibzeit dieses Skripts und bleibt auch bei einem ausgefallenen
+    Nachtlauf frisch; der Stufe-2-Monitor prueft das Alter hieran. Bei mehreren
+    Listen je Markt zaehlt die aelteste."""
+    zeiten = {}
+    for name, payload in ((hub or {}).get("markets") or {}).items():
+        markt = "eu" if name.lower().startswith("eu") else "us"
+        g = payload.get("generated")
+        if isinstance(g, str) and re.match(r"^\d{4}-\d\d-\d\d \d\d:\d\d$", g) and payload.get("rows"):
+            zeiten[markt] = min(g, zeiten.get(markt, g))
+    return zeiten
+
+
+def lade_trendscreener():
+    """[(markt 'us'|'eu', Zeile)] aus der Trend-Screener-signals.json."""
+    hub = _trendscreener_roh()
     if not hub:
         return []
     zeilen = []
@@ -575,6 +594,7 @@ def main(backfill=BACKFILL_STANDARD):
         "markt": {"stand": markt["stand"], "min_preis": MARKT_MIN_PREIS,
                   "sektoren": markt["sektoren"]} if markt else None,
         "stand": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "scan": scan_zeiten(_trendscreener_roh()),
         "sektoren": SEKTOREN,
         "abdeckung": abdeckung(zeilen),
         "zeilen": zeilen,
