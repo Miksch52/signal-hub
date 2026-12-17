@@ -285,6 +285,10 @@
       color:var(--txt);font-size:20px;box-shadow:0 3px 12px rgba(0,0,0,.35);align-items:center;justify-content:center}
     #kopffab.sichtbar{display:flex}
   }
+  #toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);
+         background:var(--txt);color:var(--bg2);padding:9px 16px;border-radius:10px;font-size:13px;
+         z-index:50;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
+  #toast.an{opacity:1}
 </style>
 <!-- 📌 im Depot nur im eigenen Browser (seit 2026-12-12, assets/depot-markierung.js) -->
 <script src="/assets/gist-speicher.js" onerror="void 0"></script>
@@ -1520,6 +1524,62 @@ function fokuslisteBadge(t){
   return `<span class="focusb" title="Bereits auf deiner Fokusliste (SEPA-Analyse in der Hauptapp)">⭐ Fokusliste</span>`;
 }
 
+// ── Fokusliste schreiben (analog Kauf-Review beobachte/aendereFokusliste) ───
+const _SH_MTS_KEY = 'mts_v2';
+const _SH_GIST_DATEI = 'maick-trading-system.json';
+function _shGistToken(){ try{return localStorage.getItem('mts_gist_token')||localStorage.getItem('gh_gist_token')||'';}catch(e){return '';} }
+function _shLadeLokal(){ try{return JSON.parse(localStorage.getItem(_SH_MTS_KEY)||'null');}catch(e){return null;} }
+function _shMergeWatchlist(basis,andere){
+  const vermerke={...((andere&&andere._meta&&andere._meta.geloeschteWatchlist)||{})};
+  Object.entries((basis&&basis._meta&&basis._meta.geloeschteWatchlist)||{}).forEach(([t,ts])=>{vermerke[t]=Math.max(ts,vermerke[t]||0);});
+  const m=new Map();
+  ((basis&&basis.watchlist)||[]).forEach(w=>{if(w&&w.ticker)m.set(w.ticker,w);});
+  ((andere&&andere.watchlist)||[]).forEach(w=>{if(!w||!w.ticker||!w.ts)return;const e=m.get(w.ticker);if(!e||w.ts>(e.ts||0))m.set(w.ticker,w);});
+  const watchlist=[...m.values()].filter(w=>!(vermerke[w.ticker]>=(w.ts||0))).sort((x,y)=>(y.ts||0)-(x.ts||0));
+  return {watchlist,vermerke};
+}
+async function _shGistHolen(token){
+  let id='';try{id=localStorage.getItem('mts_gist_id')||'';}catch(e){}
+  const h={'Authorization':'token '+token,'Accept':'application/vnd.github+json'};
+  if(!id){const r=await fetch('https://api.github.com/gists?per_page=100',{headers:h,cache:'no-store'});if(!r.ok)throw new Error('Gist-Liste '+r.status);const g=(await r.json()).find(x=>x.files&&x.files[_SH_GIST_DATEI]);if(!g)return null;id=g.id;try{localStorage.setItem('mts_gist_id',id);}catch(e){}}
+  const r=await fetch('https://api.github.com/gists/'+id,{headers:h,cache:'no-store'});if(!r.ok)throw new Error('Gist '+r.status);
+  const datei=(await r.json()).files?.[_SH_GIST_DATEI];if(!datei||datei.truncated||!datei.content)return null;
+  const huelle=JSON.parse(datei.content);const daten=huelle&&huelle.data?huelle.data:huelle;
+  if(!daten||!Array.isArray(daten.trades))return null;return{id,huelle,daten};
+}
+async function _shGistSchreiben(token,g){
+  const content=JSON.stringify(g.huelle&&g.huelle.data?{...g.huelle,data:g.daten}:g.daten,null,2);
+  const r=await fetch('https://api.github.com/gists/'+g.id,{method:'PATCH',headers:{'Authorization':'token '+token,'Content-Type':'application/json'},body:JSON.stringify({files:{[_SH_GIST_DATEI]:{content}}})});
+  if(!r.ok)throw new Error('Gist speichern '+r.status);
+}
+async function _shAendereFokusliste(aenderung){
+  const jetzt=Date.now();
+  const anwenden=d=>{d.watchlist=Array.isArray(d.watchlist)?d.watchlist:[];d._meta=d._meta||{};d._meta.geloeschteWatchlist=d._meta.geloeschteWatchlist||{};d.watchlist=aenderung(d.watchlist,d._meta.geloeschteWatchlist,jetzt);};
+  const token=_shGistToken();let lokal=_shLadeLokal();
+  if(!lokal&&!token)lokal={watchlist:[],_meta:{watchlistImported:true}};
+  if(lokal){anwenden(lokal);try{localStorage.setItem(_SH_MTS_KEY,JSON.stringify(lokal));}catch(e){}}
+  let remote=null;
+  if(token){try{const g=await _shGistHolen(token);if(g){anwenden(g.daten);await _shGistSchreiben(token,g);remote=g.daten;}}catch(e){console.warn('Signal-Hub Gist-Sync:',e.message);}}
+  return{cloud:!!remote};
+}
+async function fokuslisteHinzufuegen(ticker,name,pivot,stop){
+  const eintrag={ticker,name:name||'',quelle:'Signal-Hub',
+    pivot:pivot>0?pivot:null,stop:stop>0?stop:null,
+    date:new Date().toLocaleDateString('de-DE')};
+  const r=await _shAendereFokusliste((wl,vermerke,jetzt)=>{
+    const alt=wl.find(w=>w.ticker===ticker)||{};
+    delete vermerke[ticker];
+    return[{...alt,...eintrag,ts:jetzt},...wl.filter(w=>w.ticker!==ticker)];
+  });
+  renderGrid();
+  zeigeToast('👀 '+ticker+' auf der Fokusliste'+(r.cloud?' ✓ alle Geräte':' (nur dieses Gerät)'));
+}
+function zeigeToast(text){
+  const t=document.getElementById('toast');if(!t)return;
+  t.textContent=text;t.classList.add('an');clearTimeout(t._z);
+  t._z=setTimeout(()=>t.classList.remove('an'),2600);
+}
+
 function karte(t,rang){
   const sc=effScore(t);
   const eins=state.smOn?einstufFor(sc):t.einstufung;
@@ -1582,6 +1642,7 @@ function karte(t,rang){
       <a href="https://finance.yahoo.com/quote/${encodeURIComponent(t.yahoo_symbol)}" target="_blank">Yahoo</a>
       ${location.protocol.startsWith('http')?`<a href="${mtsHauptappBasis()}/${encodeURI("Maick's Trading System.html")}?ticker=${encodeURIComponent((t.yahoo_symbol||t.ticker||'').trim())}" target="_blank" title="Startet direkt die SEPA-Analyse für diesen Ticker in der Hauptapp (Risk-Management-Tab) – bei Bestätigung dort mit einem Klick zur Fokusliste hinzufügen">🔎 SEPA-Analyse</a>`:''}
       ${location.protocol.startsWith('http')?`<a href="${mtsHauptappBasis()}/${encodeURI("Maick's Trading System.html")}?neuerTrade=${encodeURIComponent(t.ticker)}&quelle=Signal-Hub${tradeParams(t)}" target="_blank" title="${tradeTitle(t)}">📈 Trade</a>`:''}
+      ${location.protocol.startsWith('http')?(aufFokusliste(t.ticker)?`<span style="font-size:12px;color:var(--ok);cursor:default" title="Bereits auf der Fokusliste">⭐ Fokusliste</span>`:`<a href="#" onclick="event.preventDefault();fokuslisteHinzufuegen('${t.ticker.replace(/'/g,"\\'")}','${(t.name||'').replace(/['"]/g,' ')}',${(t.crv&&t.crv.pivot>0)?t.crv.pivot:0},${(t.crv&&t.crv.stop>0)?t.crv.stop:0})" title="Auf SEPA-Fokusliste setzen — Pivot und Stop werden übernommen">👀 Fokusliste</a>`):''}
     </div>
     <details class="more">
       <summary>Details</summary>
@@ -1888,5 +1949,6 @@ window.addEventListener('storage', (e) => {
   window.addEventListener('scroll',()=>fab.classList.toggle('sichtbar',window.scrollY>400),{passive:true});
 })();
 </script>
+<div id="toast" role="status"></div>
 </body>
 </html>
