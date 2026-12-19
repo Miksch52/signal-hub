@@ -1,0 +1,63 @@
+name: Magazin-Ablage Google Drive
+
+# Kopiert die TraderFox-Magazine aus R2 in den Drive-Ordner TF-Magazine-Archiv
+# (seit 2026-12-19). R2 ist nur ein 21-Tage-Fenster (upload_magazine_to_r2.py
+# löscht Älteres) - deshalb wöchentlich und immer "copy", nie "sync": auf Drive
+# wird nichts gelöscht oder überschrieben. Einrichtung einmalig mit
+# scripts/drive_einrichten.sh (Secret GDRIVE_RCLONE_CONF, Recht drive.file:
+# sieht nur selbst angelegte Dateien).
+on:
+  schedule:
+    - cron: '23 4 * * 0'    # sonntags
+    - cron: '23 4 * * 3'    # mittwochs (Reserve, falls ein Lauf ausfällt)
+  workflow_dispatch:
+
+concurrency:
+  group: magazine-drive
+
+jobs:
+  ablage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GDRIVE_RCLONE_CONF: ${{ secrets.GDRIVE_RCLONE_CONF }}
+    steps:
+      - name: Eingerichtet?
+        id: da
+        run: |
+          if [ -n "$GDRIVE_RCLONE_CONF" ]; then
+            echo "ja=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Drive noch nicht eingerichtet (scripts/drive_einrichten.sh)."
+          fi
+
+      - name: rclone installieren
+        if: steps.da.outputs.ja == 'true'
+        run: |
+          curl -fsSL --retry 3 --retry-all-errors -o /tmp/rclone.zip "https://downloads.rclone.org/rclone-current-linux-amd64.zip"
+          unzip -q /tmp/rclone.zip -d /tmp
+          sudo cp /tmp/rclone-*-linux-amd64/rclone /usr/local/bin/rclone
+
+      - name: R2 und Drive konfigurieren
+        if: steps.da.outputs.ja == 'true'
+        run: |
+          mkdir -p ~/.config/rclone
+          cat > ~/.config/rclone/rclone.conf <<CONF
+          [r2]
+          type = s3
+          provider = Cloudflare
+          access_key_id = ${{ secrets.R2_ACCESS_KEY_ID }}
+          secret_access_key = ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          endpoint = ${{ secrets.R2_ENDPOINT }}
+          acl = private
+          no_check_bucket = true
+          CONF
+          printf '%s\n' "$GDRIVE_RCLONE_CONF" >> ~/.config/rclone/rclone.conf
+
+      # Nur PDFs der obersten Ebene (/*.pdf) - keine Zustände, Historien,
+      # Sicherungen. Ohne -v: keine Dateinamen im öffentlichen Log.
+      - name: Magazine nach Drive kopieren
+        if: steps.da.outputs.ja == 'true'
+        run: |
+          rclone copy r2:signalhub-magazine/ gdrive:TF-Magazine-Archiv \
+            --include "/*.pdf" --ignore-existing --stats-one-line --stats-log-level NOTICE
