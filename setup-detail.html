@@ -3650,7 +3650,13 @@ function renderStory(d){
   // trailingPE und priceToSalesTrailing12Months sind Werte der letzten
   // vier gemeldeten Quartale, nicht des abgeschlossenen Geschaeftsjahrs -
   // deshalb "12 Mon." statt lastFiscalYearEnd (seit 2026-12-19).
-  const jahrForward = fiskaljahrLabel(fx.nextFiscalYearEnd, 1);
+  // Forward-KGV (seit 2026-12-19): Yahoos forwardEps ist in der Regel die
+  // Schaetzung fuer das Geschaeftsjahr NACH dem laufenden ("+1y") - nicht
+  // nextFiscalYearEnd, das ist das laufende Jahr. Der Worker gleicht
+  // forwardEps mit den Periodenschaetzungen ab (forwardPEEnde); ohne Treffer
+  // gilt dieselbe Herleitung wie beim Forward-KUV.
+  const kgvEnde = fx.forwardPEEnde ? new Date(fx.forwardPEEnde) : null;
+  const jahrForward = (kgvEnde && !isNaN(kgvEnde)) ? kgvEnde.getUTCFullYear() : kuvForwardJahr(fx);
   const jahrKuvForward = kuvForwardJahr(fx);
   // FCF-Marge (seit 2026-08-27, Nutzerwunsch "FCF als Wert UND in Prozent"):
   // Yahoo liefert keinen fertigen Umsatzwert in fundamentals, aber
