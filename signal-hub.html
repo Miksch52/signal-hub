@@ -78,8 +78,6 @@
   input[type=search],select{background:var(--bg2);color:var(--txt);border:1px solid var(--line);
        border-radius:8px;padding:7px 10px;font-size:13px}
   .slabel{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px}
-  .smhelp{flex-basis:100%;font-size:11px;color:var(--muted);line-height:1.4;max-width:760px}
-  .smhelp b{color:var(--txt)}
   input[type=range]{accent-color:var(--primary)}
   /* Filter-Gruppen (Konsolidierung 2026-07-18: sichtbare Abschnitte statt einem
      einzigen undifferenzierten Kontroll-Block) */
@@ -370,7 +368,16 @@
    <summary class="filtersum">🔧 Filter &amp; Sortierung <span id="filtercount" class="filtercount"></span></summary>
    <div class="controls">
     <div class="fgroup">
-     <div class="fgroup-label">Grundfilter</div>
+     <div class="fgroup-label">Ansicht</div>
+     <div class="fgroup-row">
+      <div class="seg" id="ansichtseg">
+        <button data-a="gut" class="active" title="Scharfe oder frisch ausgebrochene Pivot-Setups (ARMED/BREAKOUT)">⭐ Aussichtsreich</button>
+        <button data-a="pflicht" title="Nur Werte mit allen Pflichtpunkten der Top 10: Trend-Template 8/8, RS ab 80, nah am Pivot, Stop höchstens 10 %">✅ Pflichtpunkte</button>
+        <button data-a="hebel" title="Für Hebelprodukte: Markt-Ampel, Stage-2-Trend, enge Basis/VCP, Pivot-Trigger, nicht extended, keine Earnings-, 50/80- oder Klimax-Sperre">⚡ Hebel</button>
+        <button data-a="alle" title="Ohne Pivot-Pflicht. Die Filter darunter gelten weiter.">Alle</button>
+      </div>
+     </div>
+     <div class="fgroup-label" style="margin-top:10px">Grundfilter</div>
      <div class="fgroup-row">
       <div class="seg" id="marktseg">
         <button data-m="alle" class="active">Alle</button>
@@ -382,12 +389,7 @@
       <select id="sortby">
         <option value="chance" selected>Sortierung: ⭐ Aussichtsreichste</option>
         <option value="score">Sortierung: Score</option>
-        <option value="konsens">Sortierung: Quellen-Konsens</option>
-        <option value="naehe">Sortierung: Nähe 52W-Hoch</option>
         <option value="pivot">Sortierung: Pivot-Qualität</option>
-        <option value="top">Sortierung: 🏆 Top-Kombi (Pivot+Branche+Quellen)</option>
-        <option value="branche">Sortierung: Branchenstärke</option>
-        <option value="persistenz">Sortierung: Leadership-Persistenz</option>
         <option value="alpha">Sortierung: A–Z (Ticker)</option>
       </select>
       <input type="search" id="suche" placeholder="🔎 Ticker / Name">
@@ -396,22 +398,13 @@
     <div class="fgroup">
      <div class="fgroup-label">Qualitäts-Filter (Minervini/Livermore)</div>
      <div class="fgroup-row">
-      <label class="slabel" title="Nur Werte, die der Pivot-Detektor als scharf (ARMED) oder frisch ausgebrochen (BREAKOUT) einstuft – die Entstehung des Ausbruchs statt des nachlaufenden Scores. Umgeht die Pflicht „Volumen grün“, da ARMED gerade austrocknendes Volumen bedeutet (Stage-2 bleibt Pflicht)."><input type="checkbox" id="pivotonly" checked> 🎯 nur Pivot-Setups <span id="pivotcount" class="filtercount"></span></label>
-      <label class="slabel" title="Die dreifach bestätigte Schnittmenge (wie „Top-Setups heute“ auf der Startseite): Score ≥ 70 UND ARMED/BREAKOUT UND Price-Action bullisch (PA-Score > 0). Bringt die Price-Action-Dimension des Price-Action-Hubs in den Signal-Hub. Umgeht die Faktor-Pflicht (das Set ist schon kuratiert, und „Volumen grün“ widerspräche ARMED); Risiko-Filter (Earnings/Extended/50-80) bleiben aktiv."><input type="checkbox" id="topsetups"> 🏆 nur Top-Setups <span id="topsetcount" class="filtercount"></span></label>
-      <label class="slabel" title="Für Hebelprodukte (Knock-Outs/Optionsscheine, z.B. Finanzen.net Zero): Markt-Ampel grün UND Stage-2-Trend grün UND Basis/VCP eng (geringe Volatilität) UND Pivot-Trigger (ARMED/BREAKOUT) UND nicht extended UND keine akute Earnings-Sperre UND kein 50/80-/Klimax-Risiko. Strenger als „nur Top-Setups“ – speziell auf die engere Stop-Distanz und geringere Fehlertoleranz eines gehebelten Einstiegs zugeschnitten."><input type="checkbox" id="hebelonly"> ⚡ nur Hebel-Kandidaten (grün) <span id="hebelcount" class="filtercount"></span></label>
       <label class="slabel"><input type="checkbox" id="hideearn" checked> ⚠︎ Earnings ausblenden</label>
       <label class="slabel" title="Minervini: Kurs >25% über der SMA50 = zu weit gelaufen, kein Nachkauf mehr"><input type="checkbox" id="hideextended" checked> 📈 Extended ausblenden</label>
       <label class="slabel" title="Minervini 50/80-Regel: Gap-down auf hohem Volumen -> hohe Wahrscheinlichkeit eines neuen Tiefs in den folgenden ~8 Monaten, nicht nachkaufen"><input type="checkbox" id="hidegap80" checked> ⛔ 50/80 ausblenden</label>
       <label class="slabel" title="Optionaler Zusatz-Layer: zeigt bei 50/80-Gap-down-Werten unter SMA50/150/200 ein Short-Setup-Badge (rein informativ, falls Shortselling Teil deiner Strategie ist)"><input type="checkbox" id="shorton"> 🩳 Short-Kandidaten anzeigen</label>
       <label class="slabel" title="Blendet ARMED-Treffer aus, deren rechte Seite ueber mehrere Wellen eher expandiert als sich beruhigt (V-foermig statt sauber zulaufend) – unvalidierte Heuristik, daher Standard aus"><input type="checkbox" id="hidemegaphone"> 🌀 Megaphone ausblenden</label>
       <label class="slabel" title="Nimmt CHEAT-Status (frueher Ausbruch vor dem vollen Stage-2-Template, Minervini: klein positionieren) zusaetzlich in die Pivot-Setup-Filterung auf – unvalidierte Heuristik, daher Standard aus"><input type="checkbox" id="cheatinclude"> ⚡ Cheat-Pivots einschließen</label>
-      <label class="slabel" title="Smart Money (U/D) + CMF temporär ins Ranking einrechnen – direkter Vergleich"><input type="checkbox" id="smweight" checked> 💰 Smart Money einrechnen</label>
      </div>
-     <span id="smsliders" style="display:inline-flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px">
-      <label class="slabel" title="Smart Money / Up-Down-Volumen: Volumen an grünen vs. roten Tagen (50 Tage). Über 1 = große Adressen kaufen in die Stärke (Akkumulation).">SM <b id="smwlbl">15</b><input type="range" id="smw" min="0" max="40" step="1" value="15"></label>
-      <label class="slabel" title="Chaikin Money Flow (21 Tage): Schließt der Kurs hoch in der Tagesspanne bei hohem Volumen, fließt Geld zu (CMF über 0 = Akkumulation, intraday).">CMF <b id="cmfwlbl">10</b><input type="range" id="cmfw" min="0" max="40" step="1" value="10"></label>
-      <span class="smhelp">ⓘ <b>SM</b> = Up/Down-Volumen über 50 Tage (grüne vs. rote Tage, &gt;1 = Akkumulation). <b>CMF</b> = Chaikin Money Flow 21 T (Schlusskurs hoch in der Tagesspanne + Volumen = Geldzufluss). Gewicht 0 = Faktor zählt nicht.</span>
-     </span>
     </div>
     <div class="fgroup">
      <div class="fgroup-label">Faktoren – müssen grün sein</div>
@@ -424,7 +417,6 @@
       <label class="slabel"><input type="checkbox" id="hidedepot"> 📌 ohne Depot</label>
       <label class="slabel" title="Nur Ticker, die von mindestens zwei unabhängigen Engines bestätigt werden (TraderFox/Mail, Finviz, Markets 360, Trend-Screener)"><input type="checkbox" id="multisrc"> 🔗 Multi-Quellen bestätigt</label>
       <label class="slabel" title="Nur Ticker mit vollständigem Code 33 (Mark Minervini/TraderFox-Schwellen): EPS-Wachstum Quartal >40% ggü. Vorjahr UND Umsatzwachstum >7% UND Nettogewinnmarge um >2 Prozentpunkte verbessert – alle drei Kriterien gleichzeitig erfüllt. Serverseitig aus Yahoo-Quartalsdaten berechnet (7-Tage-Cache, nur Treffer ab Beobachten-Schwelle)."><input type="checkbox" id="code33only"> 🥇 nur Code 33</label>
-      <label class="slabel" title="Begrenzt auf die 5 besten Treffer nach Top-Kombi (Pivot-Qualität + Branchenstärke + Multi-Quellen) — Minervini: konzentriert in wenige echte Marktführer statt breit gestreut"><input type="checkbox" id="toponly"> 🏆 Nur Top 5 (Fokus-Modus)</label>
       <label class="slabel" title="Nur Ticker, die bereits auf deiner Coach-Fokusliste stehen"><input type="checkbox" id="onlyfocus"> ⭐ nur Fokusliste</label>
      </div>
     </div>
@@ -511,7 +503,8 @@ let CURRENT_LIST=[], RENDER_LIMIT=PAGE_SIZE;
 // Standard = die urspruengliche Aufgabe (aussichtsreichste Chart-/Volumen-Setups im
 // Minervini/Livermore-Stil): Sortierung "Aussichtsreichste" (seit 2026-12-19, vorher
 // Pivot-Qualitaet: stellte Werte mit Score um 45 nach oben), nur scharfe Pivot-Setups, Earnings
-// raus, Smart-Money/CMF mitgerechnet, Stage-2/Volumen muessen gruen sein.
+// raus, Stage-2 muss gruen sein. Angezeigt wird nur der Score
+// des Servers (seit 2026-12-19 keine Smart-Money-Umrechnung im Browser mehr).
 // "Basis/VCP" bewusst NICHT mit im Standard (Test 2026-07-18: schraenkt am
 // staerksten ein, 14->8 Treffer bei sonst gleicher Kombi) - per Chip zuschaltbar.
 // "Branchenstaerke" bewusst NICHT als Pflicht-Filter (Test: 14->2, viel zu hart);
@@ -519,7 +512,7 @@ let CURRENT_LIST=[], RENDER_LIMIT=PAGE_SIZE;
 // (scorer.py::f_sektor_staerke) und zaehlt mit Gewicht 8 in den Score.
 // Bewusst NICHT mit drin: onlyNew/hideDepot/multiSrc (das ist Depot-/Frische-Filterung,
 // nicht Teil der Chart-/Volumen-Fragestellung) - siehe Wiki-Absatz "Standard-Ansicht".
-let state={markt:"alle",minscore:0,sort:"chance",suche:"",typen:new Set(),hideEarnings:true,onlyNew:false,hideDepot:false,pivotOnly:true,faktoren:new Set(["stage2_trend","volumen_bestaetigung"]),smOn:true,smW:15,cmfW:10,multiSrc:false,hideExtended:true,hideGap80:true,shortOn:false,hideMegaphone:false,cheatInclude:false,topOnly:false,onlyFocus:false,topSetups:false,code33Only:false,hebelOnly:false};
+let state={markt:"alle",minscore:0,sort:"chance",suche:"",typen:new Set(),hideEarnings:true,onlyNew:false,hideDepot:false,ansicht:"gut",faktoren:new Set(["stage2_trend"]),multiSrc:false,hideExtended:true,hideGap80:true,shortOn:false,hideMegaphone:false,cheatInclude:false,onlyFocus:false,code33Only:false};
 // Anzeige-Label + Icon fuer die Quellen-Typen (rohe quelle_typ-Strings -> lesbar).
 const QUELLE_LABEL={markets360:"📊 Markets 360",trendscreener:"🧭 Trend-Screener"};
 function quelleLabel(typ){
@@ -528,24 +521,6 @@ function quelleLabel(typ){
   if(typ.startsWith("mail:")) return "✉️ "+typ.slice(5);
   return typ;
 }
-function effScore(t){
-  if(!state.smOn) return t.score;
-  const w=Object.assign({},DATA.gewichte||{},{smart_money:state.smW,cmf:state.cmfW});
-  let num=0,den=0;
-  for(const k in w){const f=t.faktoren[k]; if(f){num+=w[k]*f.wert; den+=w[k];}}
-  let sc=den? Math.round(num/den*1000)/10 : t.score;
-  // Marktampel-Daempfung ist kein gewichteter Faktor in t.faktoren, sondern ein
-  // multiplikativer Post-Pass (siehe scorer.py f_marktampel_dynamik) - muss hier
-  // separat nachgezogen werden, sonst verschwindet sie beim Smart-Money-Recompute.
-  const ma=t.marktampel;
-  if(ma&&ma.faktor<1) sc=Math.round(sc*ma.faktor*10)/10;
-  return sc;
-}
-function einstufFor(sc){
-  const s=DATA.schwellen||{kauf_kandidat:70,beobachten:50};
-  return sc>=s.kauf_kandidat?'Kauf-Kandidat':(sc>=s.beobachten?'Beobachten':'—');
-}
-
 /* ---- Magazin-Upload (seit 2026-11-09, von jedem Geraet nutzbar) ----
    Legt Traderfox-PDFs ueber den Worker (/magazin) in den privaten Bucket,
    aus dem pipeline.yml sie holt. Zugang mit dem Gist-Token der Hauptapp. */
@@ -745,7 +720,7 @@ async function ladeTopSetups(){
   TOPSETMAP={};
   if(TOPSET&&TOPSET.setups) TOPSET.setups.forEach(s=>{ if(s.ticker) TOPSETMAP[s.ticker]=s; });
 }
-function istTopSetup(t){ return !!TOPSETMAP[t.ticker]; }
+
 
 // Werte mit allen Minervini-Pflichtpunkten der Top-10-Rangliste (top10.py). Die
 // Regel lebt nur dort; hier wird sie gelesen, nie nachgerechnet. Aeltere Dateien
@@ -1040,25 +1015,6 @@ function sparkline(ticker){
   const balken=tage.map(d=>`<i style="background:${farbe[h.tage[d]]||'#33485f'}" title="${d}: ${h.tage[d]}"></i>`).join('');
   return `<span class="spark" title="Pivot-Status-Verlauf der letzten ${tage.length} Tage">${balken}</span>`;
 }
-function persistenzTage(ticker){
-  // Anzahl im 15-Tage-Fenster erfasster Tage, an denen der Ticker BREAKOUT/
-  // ARMED/CHEAT war (siehe pivot_screener.py::aktualisiere_history) - bewusst
-  // die Gesamtzahl, keine lueckenlose Serie: einfache, robuste Naeherung fuer
-  // "wie lange zeigt dieser Ticker schon Fuehrungsstaerke".
-  const h=PIVHIST&&PIVHIST.ticker&&PIVHIST.ticker[ticker];
-  return h?Object.keys(h.tage).length:0;
-}
-function topScore(t){
-  // Kombi-Score fuer den "Top of the Day"-Modus: Pivot-Qualitaet (0.5) +
-  // Branchenstaerke (0.3) + Multi-Quellen-Bestaetigung (0.2). Nur ARMED/
-  // BREAKOUT/CHEAT-Treffer haben ueberhaupt eine Pivot-Qualitaet - der Modus
-  // ist bewusst auf scharfe Chart-Setups ausgelegt, nicht auf reine Score-Werte.
-  const p=pivotInfo(t);
-  const pivotQ=p?(p.qualitaet||0)/100:0;
-  const branche=t.faktoren.sektor_staerke?.wert||0;
-  const quellenBoost=Math.min((t.quellen.unabhaengig||[]).length,3)/3;
-  return 0.5*pivotQ + 0.3*branche + 0.2*quellenBoost;
-}
 function berechneBreadth(){
   if(!PIVHIST||!PIVHIST.ticker) return null;
   const alleDaten=new Set();
@@ -1141,9 +1097,7 @@ function filterZusammenfassungSignalHub(){
   if(state.markt!=="alle") teile.push(state.markt);
   if(state.minscore>0) teile.push(`Score ≥ ${state.minscore}`);
   if(state.suche) teile.push(`Suche „${state.suche}"`);
-  if(state.pivotOnly) teile.push("🎯 nur Pivot-Setups");
-  if(state.topSetups) teile.push("🏆 nur Top-Setups");
-  if(state.hebelOnly) teile.push("⚡ nur Hebel-Kandidaten (grün)");
+  teile.push("Ansicht: "+{gut:"⭐ Aussichtsreich",pflicht:"✅ Pflichtpunkte",hebel:"⚡ Hebel",alle:"Alle"}[state.ansicht]);
   if(!state.hideEarnings) teile.push("Earnings NICHT ausgeblendet");
   if(!state.hideExtended) teile.push("Extended NICHT ausgeblendet");
   if(!state.hideGap80) teile.push("50/80 NICHT ausgeblendet");
@@ -1155,7 +1109,6 @@ function filterZusammenfassungSignalHub(){
   if(state.multiSrc) teile.push("nur mehrfach bestätigt");
   if(state.code33Only) teile.push("⚡ Code 33");
   if(state.onlyFocus) teile.push("nur Fokusliste");
-  if(state.topOnly) teile.push("nur Top 5");
   if(state.faktoren.size) teile.push("Faktoren grün: "+[...state.faktoren].join(", "));
   teile.push("Sortierung: "+(document.getElementById('sortby').selectedOptions[0]?.textContent.replace('Sortierung: ','')||state.sort));
   return teile.join(', ');
@@ -1169,7 +1122,7 @@ async function erstelleWatchlist(){
   const rows=CURRENT_LIST;
   if(!rows.length){ alert("Keine Titel in der aktuellen Filteransicht — erst Filter lockern."); return; }
   const lesbar=rows.map(t=>
-    `${t.ticker.padEnd(9)} ${flagge(t.markt)} Score ${String(effScore(t)).padStart(3)}`
+    `${t.ticker.padEnd(9)} ${flagge(t.markt)} Score ${String(t.score).padStart(3)}`
     + (t.name?`  · ${t.name}`:'')
   ).join('\n');
   const payload=JSON.stringify({
@@ -1205,24 +1158,17 @@ function updateFilterCount(treffer){
   let n=0;
   if(state.markt!=="alle")n++; if(state.minscore>0)n++; if(state.suche)n++;
   if(state.typen.size)n++; if(state.faktoren.size)n++;
-  if(state.hideEarnings)n++; if(state.onlyNew)n++; if(state.hideDepot)n++; if(state.smOn)n++; if(state.hideExtended)n++; if(state.hideGap80)n++;
-  if(state.pivotOnly)n++; if(state.multiSrc)n++; if(state.hideMegaphone)n++; if(state.cheatInclude)n++; if(state.topOnly)n++; if(state.onlyFocus)n++; if(state.topSetups)n++; if(state.code33Only)n++; if(state.hebelOnly)n++;
+  if(state.hideEarnings)n++; if(state.onlyNew)n++; if(state.hideDepot)n++; if(state.hideExtended)n++; if(state.hideGap80)n++;
+  if(state.ansicht!=='alle')n++; if(state.multiSrc)n++; if(state.hideMegaphone)n++; if(state.cheatInclude)n++; if(state.onlyFocus)n++; if(state.code33Only)n++;
   // Treffer-Zahl IMMER sichtbar (auch bei 0 aktiven Filtern), damit man sie beim
   // Zu-/Abwaehlen einzelner Filter direkt neben der Ueberschrift mitverfolgen kann,
   // ohne den Filterbereich aufklappen oder zur Kopfzeile hochscrollen zu muessen.
   el.textContent=`· ${treffer} Treffer${n?` · ${n} Filter aktiv`:''}`;
-  const pc=document.getElementById('pivotcount');
-  if(pc){const z=(PIVOT&&PIVOT.zaehler)||{};const a=z.ARMED||0,b=z.BREAKOUT||0;
-    pc.textContent=(a+b)?`· ${b}🚀 ${a}🎯`:'';}
-  const tc=document.getElementById('topsetcount');
-  if(tc){const nS=TOPSET&&TOPSET.setups?TOPSET.setups.length:0;tc.textContent=nS?`· ${nS}`:'';}
-  const hc=document.getElementById('hebelcount');
-  if(hc){const nH=(DATA.treffer||[]).filter(t=>hebelAmpel(t).stufe==='gruen').length;hc.textContent=nH?`· ${nH}`:'';}
 }
 function render(){
   let list=(DATA.treffer||[]).slice();
   if(state.markt!=="alle") list=list.filter(t=>t.markt===state.markt);
-  list=list.filter(t=>effScore(t)>=state.minscore);
+  list=list.filter(t=>t.score>=state.minscore);
   if(state.suche){const q=state.suche.toLowerCase();
     list=list.filter(t=>t.ticker.toLowerCase().includes(q)||(t.name||'').toLowerCase().includes(q));}
   if(state.typen.size) list=list.filter(t=>(t.quellen.typen||[]).some(x=>state.typen.has(x)));
@@ -1234,25 +1180,17 @@ function render(){
   if(state.multiSrc) list=list.filter(t=>(t.quellen.unabhaengig||[]).length>=2);
   if(state.code33Only) list=list.filter(t=>t.code33&&t.code33.ampel==='gruen');
   if(state.onlyFocus) list=list.filter(t=>aufFokusliste(t.ticker));
-  if(state.topSetups) list=list.filter(istTopSetup);
-  if(state.hebelOnly) list=list.filter(t=>hebelAmpel(t).stufe==='gruen');
-  if(state.pivotOnly) list=list.filter(istPivotSetup);
+  if(state.ansicht==='gut') list=list.filter(istPivotSetup);
+  if(state.ansicht==='pflicht') list=list.filter(t=>PFLICHT.has(t.ticker));
+  if(state.ansicht==='hebel') list=list.filter(t=>hebelAmpel(t).stufe==='gruen');
   if(state.hideMegaphone) list=list.filter(t=>{const p=pivotInfo(t);return !(p&&p.pivot_status==='ARMED'&&p.megaphone);});
-  // "nur Top-Setups"/"nur Hebel-Kandidaten" umgehen die Faktor-Pflicht bewusst:
-  // beide Sets erfordern schon einen ARMED/BREAKOUT-Pivot-Trigger, und der
-  // Default "Volumen muss gruen" widerspraeche dem sogar direkt (die brauchen
-  // Volumen-AUSTROCKNUNG, keinen -Schub) - sonst waere die Ansicht fast leer.
-  if(state.faktoren.size && !state.topSetups && !state.hebelOnly) list=list.filter(t=>{
+  if(state.faktoren.size) list=list.filter(t=>{
     // Cheat-Pivots sind per Definition VOR dem vollen Stage-2-Template (siehe
     // pivot.py::_cheat_pivot) - der Pflicht-"gruen"-Check wuerde sie sonst
     // grundsaetzlich ausschliessen, auch wenn "Cheat-Pivots einschliessen" an ist.
     const p=pivotInfo(t);
-    if(state.cheatInclude && p && p.pivot_status==='CHEAT') return true;
-    // "nur Pivot-Setups" umgeht nur die Volumen-Pflicht (seit 2026-09-15):
-    // ARMED heisst Volumen-AUSTROCKNUNG - Pivot + "Volumen gruen" liess am
-    // 15.09. von 94 Setups genau 1 (Cloud) bzw. 0 (Mac mini) uebrig.
-    return [...state.faktoren].every(k=>(state.pivotOnly && k==='volumen_bestaetigung')
-      || (t.faktoren[k]&&t.faktoren[k].ampel==='gruen'));
+    if(state.ansicht==='gut' && state.cheatInclude && p && p.pivot_status==='CHEAT') return true;
+    return [...state.faktoren].every(k=>t.faktoren[k]&&t.faktoren[k].ampel==='gruen');
   });
 
   const meta=document.getElementById('meta');
@@ -1265,32 +1203,25 @@ function render(){
   const stand=d?(mob?d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):d.toLocaleString('de-DE')):'—';
   // Gefilterte Treffer IMMER prominent zeigen (nicht nur die Gesamtzahl), damit
   // sofort sichtbar ist, wie viel die aktuelle Filterkombination uebrig laesst.
-  const treffertxt=state.topOnly?`🏆 Top ${Math.min(5,list.length)} von ${list.length} Treffern`
-    :list.length===(DATA.anzahl||0)?`${DATA.anzahl||0} Treffer`:`${list.length} von ${DATA.anzahl||0} Treffern`;
+  const treffertxt=list.length===(DATA.anzahl||0)?`${DATA.anzahl||0} Treffer`:`${list.length} von ${DATA.anzahl||0} Treffern`;
   meta.textContent=mob?`${treffertxt} · ${stand}`:`${treffertxt} · Stand ${stand}${statusTxt}`;
   updateFilterCount(list.length);
 
   if(state.sort==="chance"){
     // Erst alle Pflichtpunkte erfuellt, darin der angezeigte Score (seit 2026-12-19).
     const q=t=>{const p=pivotInfo(t);return p?(p.qualitaet||0):0;};
-    list.sort((a,b)=>PFLICHT.has(b.ticker)-PFLICHT.has(a.ticker)||effScore(b)-effScore(a)||q(b)-q(a));
+    list.sort((a,b)=>PFLICHT.has(b.ticker)-PFLICHT.has(a.ticker)||b.score-a.score||q(b)-q(a));
   }
-  else if(state.sort==="konsens") list.sort((a,b)=>b.quellen.ausgaben-a.quellen.ausgaben||b.score-a.score);
-  else if(state.sort==="naehe") list.sort((a,b)=>b.faktoren.naehe_52w_hoch.wert-a.faktoren.naehe_52w_hoch.wert);
   else if(state.sort==="pivot"){
     // ARMED vor BREAKOUT (seit 2026-08-02 getauscht): unverzerrter Forward-Test
     // zeigt ARMED 71% Win (n=83) gegen BREAKOUT nur 34% (n=90) - der aeltere
     // Retro-Backtest hatte BREAKOUT durch Universums-Bias zu gut aussehen lassen.
     const pr={ARMED:2,BREAKOUT:1};
     const pq=t=>{const p=pivotInfo(t);return p?((pr[p.pivot_status]||0)*1000+(p.qualitaet||0)):-1;};
-    list.sort((a,b)=>pq(b)-pq(a)||(b.quellen.unabhaengig||[]).length-(a.quellen.unabhaengig||[]).length||effScore(b)-effScore(a));
+    list.sort((a,b)=>pq(b)-pq(a)||(b.quellen.unabhaengig||[]).length-(a.quellen.unabhaengig||[]).length||b.score-a.score);
   }
-  else if(state.sort==="top") list.sort((a,b)=>topScore(b)-topScore(a)||effScore(b)-effScore(a));
-  else if(state.sort==="branche") list.sort((a,b)=>(b.faktoren.sektor_staerke?.wert||0)-(a.faktoren.sektor_staerke?.wert||0)||effScore(b)-effScore(a));
-  else if(state.sort==="persistenz") list.sort((a,b)=>persistenzTage(b.ticker)-persistenzTage(a.ticker)||effScore(b)-effScore(a));
   else if(state.sort==="alpha") list.sort((a,b)=>a.ticker.localeCompare(b.ticker));
-  else list.sort((a,b)=>effScore(b)-effScore(a)||(b.quellen.unabhaengig||[]).length-(a.quellen.unabhaengig||[]).length);
-  if(state.topOnly) list=list.slice(0,5);
+  else list.sort((a,b)=>b.score-a.score||(b.quellen.unabhaengig||[]).length-(a.quellen.unabhaengig||[]).length);
 
   CURRENT_LIST=list;
   RENDER_LIMIT=PAGE_SIZE;
@@ -1399,10 +1330,9 @@ function earnBald(t){
 function earnGesperrt(t){
   // Minervini: nicht kurz vor Quartalszahlen kaufen. Ein Kauf-Kandidat (Tier A)
   // mit Earnings im Warnfenster wird sichtbar GESPERRT – nicht nur (wie bisher)
-  // aus dem Push genommen. Greift auf den effektiven Score (inkl. Smart Money,
-  // falls eingerechnet), damit die Sperre zur angezeigten Einstufung passt.
+  // aus dem Push genommen. Greift auf den angezeigten Score.
   const kauf=(DATA.schwellen||{kauf_kandidat:70}).kauf_kandidat;
-  return effScore(t)>=kauf && earnBald(t);
+  return t.score>=kauf && earnBald(t);
 }
 function earnBadge(t){
   const e=t.earnings; if(!e) return '';
@@ -1606,8 +1536,8 @@ function zeigeToast(text){
 }
 
 function karte(t,rang){
-  const sc=effScore(t);
-  const eins=state.smOn?einstufFor(sc):t.einstufung;
+  const sc=t.score;
+  const eins=t.einstufung;
   const qscan=FAKT.map(([k,lbl])=>{
     const f=t.faktoren[k]; if(!f) return ''; // altes Datenfile ohne diesen Faktor -> Punkt auslassen
     return `<div class="qi" title="${lbl}: ${f.detail} (Gewicht ${f.gewicht})">
@@ -1634,9 +1564,8 @@ function karte(t,rang){
         <div class="px">${t.preis} ${t.currency||''} · ${t.exchange||''}</div>
       </div>
       <div class="scorebox">
-        <div class="score" style="color:${scoreColor(sc)}">${sc}${state.smOn?' <span style="font-size:11px" title="inkl. Smart Money/CMF">💰</span>':''}</div>
+        <div class="score" style="color:${scoreColor(sc)}">${sc}</div>
         <span class="einstuf ${einsCls}" title="${einsTitle}">${einsDisp}</span>
-        ${state.smOn?`<div class="muted2" style="font-size:9px">Basis ${t.score}</div>`:''}
       </div>
     </div>
     <div class="qscan">${qscan}</div>
@@ -1840,6 +1769,9 @@ function initControls(){
   document.querySelectorAll('#marktseg button').forEach(btn=>btn.onclick=()=>{
     document.querySelectorAll('#marktseg button').forEach(b=>b.classList.remove('active'));
     btn.classList.add('active');state.markt=btn.dataset.m;render();});
+  document.querySelectorAll('#ansichtseg button').forEach(btn=>btn.onclick=()=>{
+    document.querySelectorAll('#ansichtseg button').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');state.ansicht=btn.dataset.a;render();});
   const ms=document.getElementById('minscore');
   ms.oninput=()=>{state.minscore=+ms.value;document.getElementById('minlbl').textContent=ms.value;render();};
   document.getElementById('sortby').onchange=e=>{state.sort=e.target.value;render();};
@@ -1852,24 +1784,9 @@ function initControls(){
   document.getElementById('cheatinclude').onchange=e=>{state.cheatInclude=e.target.checked;render();};
   document.getElementById('onlynew').onchange=e=>{state.onlyNew=e.target.checked;render();};
   document.getElementById('hidedepot').onchange=e=>{state.hideDepot=e.target.checked;render();};
-  document.getElementById('pivotonly').onchange=e=>{state.pivotOnly=e.target.checked;render();};
-  document.getElementById('topsetups').onchange=e=>{state.topSetups=e.target.checked;render();};
-  document.getElementById('hebelonly').onchange=e=>{state.hebelOnly=e.target.checked;render();};
   document.getElementById('multisrc').onchange=e=>{state.multiSrc=e.target.checked;render();};
   document.getElementById('code33only').onchange=e=>{state.code33Only=e.target.checked;render();};
-  document.getElementById('toponly').onchange=e=>{
-    state.topOnly=e.target.checked;
-    if(state.topOnly){ state.sort='top'; const sb=document.getElementById('sortby'); if(sb) sb.value='top'; }
-    render();
-  };
   document.getElementById('onlyfocus').onchange=e=>{state.onlyFocus=e.target.checked;render();};
-  const smS=document.getElementById('smsliders');
-  document.getElementById('smweight').onchange=e=>{state.smOn=e.target.checked;
-    smS.style.display=state.smOn?'inline-flex':'none';render();};
-  const smw=document.getElementById('smw');
-  smw.oninput=()=>{state.smW=+smw.value;document.getElementById('smwlbl').textContent=smw.value;render();};
-  const cmfw=document.getElementById('cmfw');
-  cmfw.oninput=()=>{state.cmfW=+cmfw.value;document.getElementById('cmfwlbl').textContent=cmfw.value;render();};
   const tc=document.getElementById('typchips');
   // Standard: alle Quellen-Typen aktiv (state.typen voll besetzt) - das filtert
   // zunaechst nichts aus, gibt aber den Hebel, einzelne Quellen abzuwaehlen,
@@ -1886,7 +1803,8 @@ function initControls(){
     updateTypCount();render();});
   updateTypCount();
   const fc=document.getElementById('facchips');
-  fc.innerHTML=FAKT.map(([k,lbl])=>`<span class="chip${state.faktoren.has(k)?' on':''}" data-f="${k}">${lbl}</span>`).join('');
+  // Code 33 und 50/80 haben eigene Haekchen ("nur Code 33", "50/80 ausblenden").
+  fc.innerHTML=FAKT.filter(([k])=>k!=='code33'&&k!=='minervini_5080').map(([k,lbl])=>`<span class="chip${state.faktoren.has(k)?' on':''}" data-f="${k}">${lbl}</span>`).join('');
   fc.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{
     c.classList.toggle('on');
     if(state.faktoren.has(c.dataset.f))state.faktoren.delete(c.dataset.f);else state.faktoren.add(c.dataset.f);
