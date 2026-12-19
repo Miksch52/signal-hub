@@ -7,6 +7,10 @@ on:
   schedule:
     - cron: '41 4 * * *'
   workflow_dispatch:
+    inputs:
+      neu:
+        description: 'Dateiname einer Ausgabe, die neu ausgewertet werden soll'
+        default: ''
 
 concurrency:
   group: magazin-ki
@@ -65,7 +69,9 @@ jobs:
 
       - name: Neue Ausgaben auswerten
         if: steps.da.outputs.ja == 'true'
-        run: python3 src/magazin_ki.py --pdfs "$RUNNER_TEMP/pdfs" --index "$RUNNER_TEMP/ki/index.json"
+        env:
+          NEU: ${{ inputs.neu }}
+        run: python3 src/magazin_ki.py --pdfs "$RUNNER_TEMP/pdfs" --index "$RUNNER_TEMP/ki/index.json" --neu "$NEU"
 
       - name: Sammeldatei nach R2 schreiben
         if: steps.da.outputs.ja == 'true'

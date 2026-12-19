@@ -92,3 +92,10 @@ def test_kontingent_wird_nicht_wiederholt():
 
     with pytest.raises(urllib.error.HTTPError):
         KI.mit_wiederholung(frage, "x", warte=pytest.fail)
+
+
+def test_gedruckte_seitenzahl_wird_auf_die_pdf_seite_abgebildet():
+    seiten = {5: "8\nDie Muster AG wächst.", 9: "16\nAnderes Thema."}
+    w = KI.pruefe({"werte": [eintrag(seite=8)]}, seiten)
+    assert [x["seite"] for x in w] == [5]
+    assert KI.pruefe({"werte": [eintrag(seite=16)]}, seiten) == []
