@@ -17,6 +17,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta
@@ -30,6 +31,7 @@ MAX_VERSUCHE = 3               # danach gilt eine Ausgabe als nicht lesbar
 NUR_DATEIEN_BIS_TAGE = 21      # entspricht dem R2-Fenster
 AUFBEWAHRUNG_TAGE = 180
 MAX_ZEICHEN = 600_000
+WARTEN_UEBERLASTET = (20, 60, 120)   # Sekunden, bei HTTP 500/503
 LAENGEN = {"name": 80, "ticker": 12, "wkn": 12, "these": 320, "marke": 140, "risiko": 220}
 HALTUNGEN = ("positiv", "neutral", "negativ")
 
@@ -86,6 +88,18 @@ def frage_gemini(text, schluessel, modell):
     teile = daten["candidates"][0]["content"]["parts"]
     nutzung = daten.get("usageMetadata", {})
     return json.loads("".join(t.get("text", "") for t in teile)), nutzung
+
+
+def mit_wiederholung(frage, text, warte=time.sleep):
+    """Überlastung bei Google (500/503) ist meist kurz: warten und erneut."""
+    for pause in WARTEN_UEBERLASTET:
+        try:
+            return frage(text)
+        except urllib.error.HTTPError as e:
+            if e.code not in (500, 503):
+                raise
+            warte(pause)
+    return frage(text)
 
 
 def _zahlen(text):
@@ -159,7 +173,7 @@ def lade_index(pfad):
     return index
 
 
-def lauf(ordner, pfad_index, frage, heute=None, seiten=seiten_text):
+def lauf(ordner, pfad_index, frage, heute=None, seiten=seiten_text, warte=time.sleep):
     heute = heute or date.today()
     index = lade_index(pfad_index)
     fertig = fehler = 0
@@ -170,13 +184,14 @@ def lauf(ordner, pfad_index, frage, heute=None, seiten=seiten_text):
             text = "\n".join(f"[Seite {n}]\n{t}" for n, t in je_seite.items())[:MAX_ZEICHEN]
             if not text:
                 raise ValueError("kein Text")
-            roh, nutzung = frage(text)
+            roh, nutzung = mit_wiederholung(frage, text, warte)
             werte = pruefe(roh, je_seite)
             index["ausgaben"][name] = {"datum": datum, "magazin": PDF.magazin_typ(name),
                                        "werte": werte}
             fertig += 1
             print(f"Ausgabe {nr}: {len(werte)} Werte, {nutzung.get('promptTokenCount', '?')} "
-                  f"Token rein, {nutzung.get('candidatesTokenCount', '?')} raus")
+                  f"Token rein, {nutzung.get('candidatesTokenCount', '?')} raus, "
+                  f"{nutzung.get('thoughtsTokenCount', 0)} Denken")
         except urllib.error.HTTPError as e:
             # Zugang/Kontingent: nicht der Fehler der Ausgabe, nicht mitzählen.
             print(f"Ausgabe {nr}: HTTP {e.code}")

@@ -71,3 +71,24 @@ def test_ergebnis_bleibt_privat():
     assert "upload-artifact" not in text and "_deploy/" not in text.split("\non:")[1]
     with open(os.path.join(WURZEL, ".github/workflows/pipeline.yml"), encoding="utf-8") as f:
         assert '--exclude "magazin-ki/**"' in f.read()
+
+
+def test_ueberlastung_wird_wiederholt():
+    pausen, rufe = [], []
+
+    def frage(t):
+        rufe.append(t)
+        if len(rufe) < 3:
+            raise urllib.error.HTTPError("u", 503, "voll", {}, None)
+        return "ok"
+
+    assert KI.mit_wiederholung(frage, "x", warte=pausen.append) == "ok"
+    assert pausen == [20, 60]
+
+
+def test_kontingent_wird_nicht_wiederholt():
+    def frage(t):
+        raise urllib.error.HTTPError("u", 429, "leer", {}, None)
+
+    with pytest.raises(urllib.error.HTTPError):
+        KI.mit_wiederholung(frage, "x", warte=pytest.fail)
