@@ -41,7 +41,7 @@ jobs:
         with:
           python-version: '3.12'
 
-      - run: pip install pytest
+      - run: pip install pytest pypdf
 
       - name: Pytest
         run: python3 -m pytest Signal-Hub/tests -q

@@ -1,0 +1,72 @@
+name: Magazin-Kurzfassungen (KI)
+
+# src/magazin_ki.py: wertet neue TraderFox-Ausgaben einmal mit Gemini aus und
+# legt das Ergebnis NUR im privaten R2 (magazin-ki/) ab - nie Artifact, nie
+# _deploy/. Ohne Secret GEMINI_API_KEY tut der Lauf nichts.
+on:
+  schedule:
+    - cron: '41 4 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: magazin-ki
+
+jobs:
+  auswerten:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - name: Eingerichtet?
+        id: da
+        run: |
+          if [ -n "$GEMINI_API_KEY" ]; then
+            echo "ja=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::GEMINI_API_KEY fehlt - keine Auswertung."
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.da.outputs.ja == 'true'
+
+      - uses: actions/setup-python@v5
+        if: steps.da.outputs.ja == 'true'
+        with:
+          python-version: '3.12'
+
+      - name: rclone und pypdf installieren
+        if: steps.da.outputs.ja == 'true'
+        run: |
+          python3 -m pip install --quiet pypdf certifi
+          curl -fsSL --retry 3 --retry-all-errors -o /tmp/rclone.zip "https://downloads.rclone.org/rclone-current-linux-amd64.zip"
+          unzip -q /tmp/rclone.zip -d /tmp
+          sudo cp /tmp/rclone-*-linux-amd64/rclone /usr/local/bin/rclone
+          mkdir -p ~/.config/rclone
+          cat > ~/.config/rclone/rclone.conf <<CONF
+          [r2]
+          type = s3
+          provider = Cloudflare
+          access_key_id = ${{ secrets.R2_ACCESS_KEY_ID }}
+          secret_access_key = ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          endpoint = ${{ secrets.R2_ENDPOINT }}
+          acl = private
+          no_check_bucket = true
+          CONF
+
+      # Ohne "|| true": scheitert das Holen des Stands, bricht der Lauf ab,
+      # statt die Sammeldatei mit einer leeren zu überschreiben.
+      - name: Magazine und bisherigen Stand holen
+        if: steps.da.outputs.ja == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/pdfs" "$RUNNER_TEMP/ki"
+          rclone copy r2:signalhub-magazine/ "$RUNNER_TEMP/pdfs/" --include "/*.pdf"
+          rclone copy r2:signalhub-magazine/magazin-ki/ "$RUNNER_TEMP/ki/" --include "/index.json"
+
+      - name: Neue Ausgaben auswerten
+        if: steps.da.outputs.ja == 'true'
+        run: python3 src/magazin_ki.py --pdfs "$RUNNER_TEMP/pdfs" --index "$RUNNER_TEMP/ki/index.json"
+
+      - name: Sammeldatei nach R2 schreiben
+        if: steps.da.outputs.ja == 'true'
+        run: rclone copyto "$RUNNER_TEMP/ki/index.json" r2:signalhub-magazine/magazin-ki/index.json

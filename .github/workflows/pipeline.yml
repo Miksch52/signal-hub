@@ -101,7 +101,7 @@ jobs:
         with:
           python-version: '3.12'
 
-      - run: pip install pytest
+      - run: pip install pytest pypdf
 
       - name: Pytest
         run: python3 -m pytest Signal-Hub/tests -q
@@ -242,7 +242,7 @@ jobs:
       - name: Magazine aus R2 laden
         run: |
           mkdir -p _magazine
-          rclone copy r2:signalhub-magazine/ _magazine/ --exclude "_state/**" --exclude "_test/**" --exclude "_deploy/**" --exclude "_sicherung/**" --exclude "kursspeicher/**"
+          rclone copy r2:signalhub-magazine/ _magazine/ --exclude "_state/**" --exclude "_test/**" --exclude "_deploy/**" --exclude "_sicherung/**" --exclude "kursspeicher/**" --exclude "magazin-ki/**"
 
       - name: config.json aus Secret schreiben
         # env-Indirektion statt direkter ${{ }}-Interpolation in den Shell-String:
