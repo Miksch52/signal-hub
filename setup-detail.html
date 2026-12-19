@@ -2716,6 +2716,40 @@ function canslimBlock(t){
   </details>`;
 }
 
+// KI-Kurzfassungen aus den eigenen Magazinen (src/magazin_ki.py, seit 2026-12-19).
+// Abo-Inhalte: liegen nur im privaten R2, der Worker gibt sie nur mit Gist-Token
+// heraus. Ohne Token bleibt die Karte unsichtbar. Alle Felder stammen aus einer
+// KI und gehen ausschliesslich escaped ins Dokument. Reine Anzeige, kein Score.
+async function ladeMagazinKi(t){
+  let token = null;
+  try{ token = localStorage.getItem('gh_gist_token'); }catch(e){}
+  const ziel = document.getElementById('magazinki');
+  if(!token || !ziel) return;
+  try{
+    const r = await fetch(`${MTS_PROXY}magazin-ki?ticker=${encodeURIComponent(t.ticker)}&name=${encodeURIComponent(t.name || '')}`,
+      {headers: {'Authorization': `Bearer ${token}`}});
+    if(!r.ok) return;
+    const d = await r.json();
+    // Zwischenzeitlich gewechselter Ticker: nichts einfuegen.
+    if(document.getElementById('magazinki') !== ziel || CUR_SIG !== t || !(d.treffer || []).length) return;
+    ziel.innerHTML = magazinKiBlock(d.treffer);
+  }catch(e){}
+}
+
+function magazinKiBlock(treffer){
+  const zeichen = {positiv: '🟢', neutral: '⚪', negativ: '🔴'};
+  const zeilen = treffer.map(w => `<div style="margin-bottom:12px">
+      <b>${zeichen[w.haltung] || '⚪'} ${esc(w.magazin)} · ${esc(w.datum.split('-').reverse().join('.'))} · S. ${esc(String(w.seite))}</b>
+      <div>${esc(w.these)}</div>
+      ${w.marke ? `<div class="cs-t">Marke: ${esc(w.marke)}</div>` : ''}
+      ${w.risiko ? `<div class="cs-t">Risiko: ${esc(w.risiko)}</div>` : ''}
+    </div>`).join('');
+  return `<details class="acc" id="acc-magazin">
+    <summary>📰 Aus deinen Magazinen <span class="acc-sub">KI-Kurzfassung, nur für dich</span><span class="acc-pill u-na">${treffer.length}</span><span class="chev">▾</span></summary>
+    <div class="acc-body">${zeilen}<div class="cs-t">Von einer KI zusammengefasst – vor einer Entscheidung die genannte Seite im Heft nachlesen. Zählt nicht im Score.</div></div>
+  </details>`;
+}
+
 function dashboardBlock(t, s){
   const v = dashVerdikt(t, s.aMom, s.aGeld, s.aSub);
   const gewichte = (SIGNALS_CACHE && SIGNALS_CACHE.gewichte) || {};
@@ -3345,6 +3379,8 @@ function setupKopfBlock(){
 function render(sig, piv, pa, regime){
   const t = sig, p = piv, m = (pa && pa.muster) || null;
   CUR_SIG = sig; CUR_PIV = piv; CUR_PA = pa; CUR_REGIME = regime;
+  // Laeuft nach dem synchronen Aufbau weiter und fuellt dann #magazinki.
+  setTimeout(() => ladeMagazinKi(t), 0);
   // Zustand der "Innerer Wert"-Sektion pro Ticker zuruecksetzen - sonst
   // wuerden bei einem Ticker-Wechsel (siehe wechsleTicker) kurzzeitig die
   // Bewertungsergebnisse des vorherigen Tickers stehen bleiben, bis die neuen
@@ -3506,6 +3542,7 @@ function render(sig, piv, pa, regime){
     ${minerviniBlock(t, mv)}
 
     ${canslimBlock(t)}
+    <div id="magazinki"></div>
 
     ${tiefenanalyseBlock()}
 
