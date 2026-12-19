@@ -149,7 +149,7 @@ def parse_zeit(s):
     if not s:
         return None
     try:
-        dt = datetime.fromisoformat(str(s))
+        dt = datetime.fromisoformat(str(s).replace("Z", "+00:00"))     # "Z" liest erst Python 3.11
     except ValueError:
         return None
     if dt.tzinfo is None:
