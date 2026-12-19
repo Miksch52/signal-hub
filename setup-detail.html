@@ -667,7 +667,7 @@ const CODE33_EXPLAIN = 'Code 33 (Mark Minervini): Qualitätsmerkmal für Wachstu
 // bewusst Quartal-zu-Quartal (QoQ), nicht Jahr-zu-Jahr (YoY): die kostenlose
 // Yahoo-Route liefert nur ~5 Quartale, das reicht fuer maximal einen
 // YoY-Vergleich (siehe Code33 oben), aber fuer 4 durchgehende QoQ-Vergleiche.
-const QUARTAL_EXPLAIN = 'Umsatz und Gewinn je Aktie der letzten verfügbaren Quartale, mit Veränderung zum jeweiligen Vorquartal (QoQ). Ergänzt Code 33 oben, das nur das jüngste Quartal gegen dasselbe Quartal im Vorjahr (YoY) prüft. Datenquelle: Yahoo Finance, dieselbe Zeitreihe wie Code 33.';
+const QUARTAL_EXPLAIN = 'Umsatz und Gewinn (Gewinn je Aktie oder, wo Yahoo keinen liefert, Nettogewinn) der letzten verfügbaren Quartale, mit Veränderung zum jeweiligen Vorquartal (QoQ). Ergänzt Code 33 oben, das nur das jüngste Quartal gegen dasselbe Quartal im Vorjahr (YoY) prüft. Datenquelle: Yahoo Finance, dieselbe Zeitreihe wie Code 33.';
 // Mehrjahreszahlen (seit 2026-10-04, Setup-Analyse-Fahrplan Nr. 10): eigener
 // Worker-Endpunkt /mehrjahr, kostenlos, 24 h gecacht. US-Melder und Europaeer
 // mit US-Listing aus den SEC-Jahresberichten (bis acht Jahre, um Aktiensplits
@@ -863,7 +863,7 @@ function renderDirekt(t){
           </div></div>
         </div>
 
-        <div class="subhead">📊 Quartalsergebnisse <span class="sub" title="${QUARTAL_EXPLAIN}">Umsatz &amp; Gewinn je Aktie je Quartal, Veränderung ggü. Vorquartal - ~5 Quartale, kostenlose Yahoo-Route liefert nicht mehr</span></div>
+        <div class="subhead">📊 Quartalsergebnisse <span class="sub" title="${QUARTAL_EXPLAIN}">Umsatz &amp; Gewinn je Quartal, Veränderung ggü. Vorquartal - ~5 Quartale, kostenlose Yahoo-Route liefert nicht mehr</span></div>
         <div id="quartalwrap"><div class="pivotcard"><div class="pdetail" style="color:var(--muted)">Lädt Quartalsdaten …</div></div></div>
 
         <div class="subhead">📅 Mehrjahreszahlen <span class="sub" title="${MEHRJAHR_EXPLAIN}">Umsatz &amp; Gewinn je Aktie je Geschäftsjahr - Grundlage für CAN SLIM „A“</span></div>
@@ -1368,7 +1368,10 @@ const FORENSIK_FELDER = {
   zinsaufwand:       ['InterestExpense', 'InterestExpenseNonOperating'],
   abschreibungen:    ['ReconciledDepreciation', 'DepreciationAndAmortization',
                       'DepreciationAmortizationDepletion'],
-  aktien:            ['DilutedAverageShares', 'BasicAverageShares'],
+  // OrdinarySharesNumber (Stueckzahl zum Stichtag) seit 2026-12-19 als
+  // Rueckfall: die Durchschnittswerte liefert Yahoo derzeit gar nicht mehr
+  // (NFLX, AAPL), Verwaesserung und Piotroski standen deshalb immer auf "—".
+  aktien:            ['DilutedAverageShares', 'BasicAverageShares', 'OrdinarySharesNumber'],
   summe_aktiva:      ['TotalAssets'],
   umlaufvermoegen:   ['CurrentAssets'],
   kurzfr_schulden:   ['CurrentLiabilities'],
@@ -1508,7 +1511,9 @@ function piotroskiFScore(v, p){
   const liq = (j) => fdiv(fz(j,'umlaufvermoegen'), fz(j,'kurzfr_schulden'));
   pruef.push(['Liquidität verbessert', (liq(v)==null||liq(p)==null) ? null : liq(v) > liq(p)]);
   const akt = fz(v,'aktien'), aktP = fz(p,'aktien');
-  pruef.push(['Keine neuen Aktien ausgegeben', (akt==null||aktP==null) ? null : akt <= aktP*1.01]);
+  // Sprung um mehr als die Haelfte: vermutlich ein nicht bereinigter Split.
+  const aktSprung = akt!=null && aktP>0 && (akt/aktP > 1.5 || akt/aktP < 0.67);
+  pruef.push(['Keine neuen Aktien ausgegeben', (akt==null||aktP==null||aktSprung) ? null : akt <= aktP*1.01]);
   const bm = (j) => fdiv(fz(j,'bruttoergebnis'), fz(j,'umsatz'));
   pruef.push(['Bruttomarge verbessert', (bm(v)==null||bm(p)==null) ? null : bm(v) > bm(p)]);
   const umschlag = (j) => fdiv(fz(j,'umsatz'), fz(j,'summe_aktiva'));
@@ -1717,8 +1722,9 @@ function forensikFlags(reihe){
       : gwAnteil==null ? 'Eigenkapital fehlt in der Jahresreihe.'
       : `Goodwill + immaterielle Werte = ${pct(gwAnteil).toFixed(0)} % des Eigenkapitals`
         + (gwWachstum!=null ? ` · Goodwill ${gwWachstum>0?'+':''}${pct(gwWachstum).toFixed(1)} % ggü. Vorjahr` : '')
-        + '. Über 100 % heißt: das bilanzielle Eigenkapital besteht vollständig aus Kaufpreisaufschlägen.'
-        + ' Organisches von zugekauftem Wachstum trennt diese Datenbasis nicht.',
+        + (fz(v,'goodwill')==null ? ' (Goodwill selbst nicht geliefert, der Wert besteht nur aus immateriellen Werten)' : '')
+        + (gwAnteil > 1 ? '. Über 100 % heißt: das bilanzielle Eigenkapital ist vollständig durch Goodwill und immaterielle Werte belegt.' : '.')
+        + ' Ob das Kaufpreisaufschläge sind oder selbst geschaffene Werte (z.\u00a0B. aktivierte Film- und Serienrechte), trennt diese Datenbasis nicht.',
     frage: 'Wie viel Wachstum ist gekauft, und drohen Abschreibungen auf den Goodwill?',
   });
 
@@ -1775,13 +1781,18 @@ function forensikFlags(reihe){
       aktienCagr = Math.pow(fz(aktienLetzt,'aktien')/fz(aktienErst,'aktien'), 1/aktienJahre) - 1;
     }
   }
+  // Mehr als +50 % / -40 % pro Jahr ist kein Verwaesserungs-, sondern ein
+  // Datenbefund (nicht bereinigter Aktiensplit) - dann nicht bewerten.
+  const aktienSprung = aktienCagr!=null && (aktienCagr > 0.5 || aktienCagr < -0.4);
+  if(aktienSprung) aktienCagr = null;
   add({
     id: 'verwaesserung', icon: '🍰', titel: 'Aktienzahl (Verwässerung)',
     buch: 'Graham, Kap. „Was ist verdienter Gewinn je Aktie?"',
     wert: aktienCagr==null ? '—' : (aktienCagr>0?'+':'') + pct(aktienCagr).toFixed(1) + ' % p.a.',
     ampel: aktienCagr==null ? 'na' : aktienCagr <= 0.01 ? 'gruen' : aktienCagr <= 0.04 ? 'gelb' : 'rot',
-    detail: aktienCagr==null ? 'Keine zwei Jahre mit Aktienzahl in der Reihe.'
-      : `Verwässerte Aktienzahl ${(aktienCagr>0?'+':'')}${pct(aktienCagr).toFixed(1)} % pro Jahr über ${aktienJahre.toFixed(1)} Jahre. `
+    detail: aktienSprung ? 'Die Aktienzahl springt so stark, dass ein nicht bereinigter Aktiensplit wahrscheinlicher ist als eine Verwässerung – nicht bewertet.'
+      : aktienCagr==null ? 'Keine zwei Jahre mit Aktienzahl in der Reihe.'
+      : `Aktienzahl ${(aktienCagr>0?'+':'')}${pct(aktienCagr).toFixed(1)} % pro Jahr über ${aktienJahre.toFixed(1)} Jahre. `
         + 'Wächst sie kräftig, ist der Gewinn je Aktie schwächer gewachsen als der Gewinn.',
     frage: 'Wird Wachstum mit Aktien bezahlt (Vergütung, Zukäufe) – und was bleibt je Aktie?',
   });
@@ -3523,7 +3534,7 @@ function render(sig, piv, pa, regime){
           </div></div>
         </div>
 
-        <div class="subhead">📊 Quartalsergebnisse <span class="sub" title="${QUARTAL_EXPLAIN}">Umsatz &amp; Gewinn je Aktie je Quartal, Veränderung ggü. Vorquartal - ~5 Quartale, kostenlose Yahoo-Route liefert nicht mehr</span></div>
+        <div class="subhead">📊 Quartalsergebnisse <span class="sub" title="${QUARTAL_EXPLAIN}">Umsatz &amp; Gewinn je Quartal, Veränderung ggü. Vorquartal - ~5 Quartale, kostenlose Yahoo-Route liefert nicht mehr</span></div>
         <div id="quartalwrap"><div class="pivotcard"><div class="pdetail" style="color:var(--muted)">Lädt Quartalsdaten …</div></div></div>
 
         <div class="subhead">📅 Mehrjahreszahlen <span class="sub" title="${MEHRJAHR_EXPLAIN}">Umsatz &amp; Gewinn je Aktie je Geschäftsjahr - Grundlage für CAN SLIM „A“</span></div>
@@ -3712,7 +3723,7 @@ function renderStory(d){
 function setCode33(c){
   const el = document.getElementById('code33wrap');
   if(el) el.outerHTML = code33Card(c);
-  setQuartalstabelle(c && c.quartalsserie);
+  setQuartalstabelle(c && c.quartalsserie, !!(c && c.eps_ersatz));
 }
 
 // Kompakte Geldbetraege (Mrd/Mio) hat schon fmtGross weiter unten, aber
@@ -3736,7 +3747,7 @@ function qoqTd(pct){
   const cls = pct > 0 ? 'qpos' : pct < 0 ? 'qneg' : '';
   return `<td class="${cls}">${pct>0?'+':''}${pct.toFixed(1)}%</td>`;
 }
-function renderQuartalstabelle(serie){
+function renderQuartalstabelle(serie, nettogewinn){
   if(!serie || !serie.length){
     return '<div class="pivotcard"><div class="pdetail" style="color:var(--muted)">Keine Quartalsdaten verfügbar.</div></div>';
   }
@@ -3751,20 +3762,23 @@ function renderQuartalstabelle(serie){
   const rows = serie.slice().reverse().map(q => `<tr>
     <td>${fmtQuartalDatum(q.quartal)}</td>
     ${zelle(fmtQuartalGeld(q.umsatz), q.umsatz_qoq_pct)}
-    ${zelle(q.eps!=null ? q.eps.toFixed(2) : '—', q.eps_qoq_pct)}
+    ${zelle(q.eps==null ? '—' : nettogewinn ? fmtQuartalGeld(q.eps) : q.eps.toFixed(2), q.eps_qoq_pct)}
     <td class="${q.marge_pct==null?'':q.marge_pct>=15?'qpos':q.marge_pct<0?'qneg':''}">${q.marge_pct!=null ? q.marge_pct.toFixed(1)+'%' : '—'}</td>
   </tr>`).join('');
   return `<div class="pivotcard">
     <div class="qtable-wrap"><table class="qtable">
-      <thead><tr><th>Quartal</th><th>Umsatz</th><th>EPS</th><th>Nettomarge</th></tr></thead>
+      <thead><tr><th>Quartal</th><th>Umsatz</th><th>${nettogewinn ? 'Nettogewinn' : 'EPS'}</th><th>Nettomarge</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
     <div class="fcard-gew" style="margin-top:8px">Unter jedem Wert die Veränderung zum Vorquartal · nicht Teil des Scores, keine Kauf-/Verkaufsempfehlung</div>
   </div>`;
 }
-function setQuartalstabelle(serie){
+// Seit 2026-12-19: Code 33 rechnet mit der Ersatzreihe Nettogewinn
+// (eps_ersatz), das Feld heisst aber weiter "eps" - die Tabelle zeigte
+// deshalb "EPS 30711000000.00" (AAPL). Jetzt Spaltenname und Format danach.
+function setQuartalstabelle(serie, nettogewinn){
   const el = document.getElementById('quartalwrap');
-  if(el) el.innerHTML = renderQuartalstabelle(serie);
+  if(el) el.innerHTML = renderQuartalstabelle(serie, nettogewinn);
 }
 
 function renderMehrjahr(d){
