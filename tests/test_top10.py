@@ -143,3 +143,9 @@ def test_stop_ab_einstieg_nur_bei_armed_und_ohne_einfluss_auf_auswahl():
     assert w["B"]["stop_ab_einstieg_pct"] is None and w["B"]["kennzahlen"][3]["text"] == "7,0 %"
     assert w["C"]["warnungen"] == ["Stop 9,9 % (über 8 %)"]
     assert w["D"]["warnungen"] == ["Stop ab Einstieg 9,0 % (über 8 %)"]
+
+
+def test_alle_bestandenen_fuer_die_hub_sortierung():
+    erg = top10.rangliste({"treffer": [sig("A"), sig("B"), sig("C", rs_rating=50)]},
+                          {"treffer": [piv("A"), piv("B"), piv("C")]}, anzahl=1)
+    assert len(erg["liste"]) == 1 and sorted(erg["bestanden_ticker"]) == ["A", "B"]
