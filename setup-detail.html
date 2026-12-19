@@ -3629,6 +3629,10 @@ function fiskaljahrLabel(epochSec, fallbackOffset){
 // hier nextFiscalYearEnd (= laufendes Jahr): bei Netflix im Dezember 2026
 // hiess die 2027er-Schaetzung deshalb "KUV 2026".
 function kuvForwardJahr(fx){
+  // Seit 2026-12-19 liefert der Worker das Enddatum der Schaetzperiode mit
+  // (priceToSalesForwardEnde, gleiche Regel wie Worker kuvForwardGeschaeftsjahr).
+  const ende = fx.priceToSalesForwardEnde ? new Date(fx.priceToSalesForwardEnde) : null;
+  if(ende && !isNaN(ende)) return ende.getUTCFullYear();
   if(fx.lastFiscalYearEnd!=null) return fiskaljahrLabel(fx.lastFiscalYearEnd, 0) + 2;
   if(fx.nextFiscalYearEnd!=null) return fiskaljahrLabel(fx.nextFiscalYearEnd, 0) + 1;
   return new Date().getFullYear() + 1;
