@@ -99,3 +99,10 @@ def test_gedruckte_seitenzahl_wird_auf_die_pdf_seite_abgebildet():
     w = KI.pruefe({"werte": [eintrag(seite=8)]}, seiten)
     assert [x["seite"] for x in w] == [5]
     assert KI.pruefe({"werte": [eintrag(seite=16)]}, seiten) == []
+
+
+def test_fehlerlog_nennt_nur_das_kontingent():
+    import io
+    koerper = b'{"error":{"message":"geheim","details":[{"violations":[{"quotaId":"RequestsPerDay-FreeTier"}]}]}}'
+    e = urllib.error.HTTPError("u", 429, "voll", {}, io.BytesIO(koerper))
+    assert KI.kontingent(e) == "RequestsPerDay-FreeTier"

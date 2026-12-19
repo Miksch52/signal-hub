@@ -102,6 +102,16 @@ def mit_wiederholung(frage, text, warte=time.sleep):
     return frage(text)
 
 
+def kontingent(fehler):
+    """Nur die Kontingent-Namen aus Googles Fehlerantwort (nie den Text: das
+    Log ist öffentlich). "FreeTier" darin = Projekt ohne aktive Abrechnung."""
+    try:
+        roh = fehler.read().decode("utf-8", "replace")
+    except Exception:
+        return ""
+    return " ".join(sorted(set(re.findall(r'"quotaId":\s*"([A-Za-z0-9_-]{1,120})"', roh))))
+
+
 def _zahlen(text):
     """Zahlen eines Textes als Ziffernfolgen ohne Trennzeichen und Nullen am Ende."""
     funde = re.findall(r"\d+(?:[.,]\d+)*", text)
@@ -218,7 +228,7 @@ def lauf(ordner, pfad_index, frage, heute=None, seiten=seiten_text, warte=time.s
                   f"{nutzung.get('thoughtsTokenCount', 0)} Denken")
         except urllib.error.HTTPError as e:
             # Zugang/Kontingent: nicht der Fehler der Ausgabe, nicht mitzählen.
-            print(f"Ausgabe {nr}: HTTP {e.code}")
+            print(f"Ausgabe {nr}: HTTP {e.code} {kontingent(e)}".rstrip())
             fehler += 1
             if e.code in (400, 401, 403, 404, 429):
                 break
