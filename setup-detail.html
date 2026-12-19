@@ -1041,8 +1041,8 @@ const FUND_DEEP_INFO = {
     'Verhältnis von Fremdkapital zu Eigenkapital (in %). Graham/Buffett meiden hoch verschuldete Unternehmen - niedrige Werte zeigen finanzielle Stärke und Krisenfestigkeit.'},
   currentRatio: {icon:'🛡️', label:'Liquidität (Current Ratio)', explain:
     'Kurzfristiges Vermögen im Verhältnis zu kurzfristigen Verbindlichkeiten. Graham: über 1,5 zeigt ausreichend Sicherheitsmarge, um kurzfristige Verpflichtungen zu bedienen.'},
-  priceToBook: {icon:'📘', label:'Kurs-Buchwert-Verhältnis', explain:
-    'Kurs im Verhältnis zum bilanziellen Eigenkapital je Aktie. Graham suchte klassisch Werte unter 1,5 (Sicherheitsmarge) - bei Qualitäts-/Wachstumsaktien mit hohem ROE akzeptierten Buffett/Munger bewusst höhere Werte, daher hier nur als Einordnung, kein hartes Ausschlusskriterium.'},
+  priceToBook: {icon:'📘', label:'Kurs-Buchwert-Verhältnis (KBV)', explain:
+    'Kurs im Verhältnis zum bilanziellen Eigenkapital je Aktie (KBV, nicht zu verwechseln mit dem KUV = Kurs-Umsatz-Verhältnis unter Bewertung). Graham suchte klassisch Werte unter 1,5 (Sicherheitsmarge) - bei Qualitäts-/Wachstumsaktien mit hohem ROE akzeptierten Buffett/Munger bewusst höhere Werte, daher hier nur als Einordnung, kein hartes Ausschlusskriterium.'},
   dividendYield: {icon:'💧', label:'Dividendenrendite', explain:
     'Aktuelle Dividendenrendite (Dividende je Aktie / Kurs). Viele Wachstumsaktien in diesem Universum zahlen bewusst keine Dividende - das ist für sich kein negatives Signal, nur ein anderer Kapitalallokations-Ansatz.'},
   payoutRatio: {icon:'📤', label:'Ausschüttungsquote', explain:
@@ -3622,6 +3622,17 @@ function fiskaljahrLabel(epochSec, fallbackOffset){
   }
   return new Date().getFullYear() + fallbackOffset;
 }
+// Jahr der Forward-KUV-Schaetzung (seit 2026-12-19): der Worker teilt die
+// Marktkapitalisierung durch die Analysten-Umsatzschaetzung der Periode
+// "+1y" aus earningsTrend - das ist das Geschaeftsjahr NACH dem laufenden
+// ("0y" = lastFiscalYearEnd + 1), also lastFiscalYearEnd + 2. Vorher stand
+// hier nextFiscalYearEnd (= laufendes Jahr): bei Netflix im Dezember 2026
+// hiess die 2027er-Schaetzung deshalb "KUV 2026".
+function kuvForwardJahr(fx){
+  if(fx.lastFiscalYearEnd!=null) return fiskaljahrLabel(fx.lastFiscalYearEnd, 0) + 2;
+  if(fx.nextFiscalYearEnd!=null) return fiskaljahrLabel(fx.nextFiscalYearEnd, 0) + 1;
+  return new Date().getFullYear() + 1;
+}
 
 // Story/News kommen live von Yahoo bzw. der KI-Zusammenfassung - anders als
 // die kuratierten Pipeline-Dateien (signals.json etc.) nicht "hausgemacht",
@@ -3632,8 +3643,11 @@ function esc(s){
 
 function renderStory(d){
   const fx = d.fundamentals || {};
-  const jahrTrailing = fiskaljahrLabel(fx.lastFiscalYearEnd, 0);
+  // trailingPE und priceToSalesTrailing12Months sind Werte der letzten
+  // vier gemeldeten Quartale, nicht des abgeschlossenen Geschaeftsjahrs -
+  // deshalb "12 Mon." statt lastFiscalYearEnd (seit 2026-12-19).
   const jahrForward = fiskaljahrLabel(fx.nextFiscalYearEnd, 1);
+  const jahrKuvForward = kuvForwardJahr(fx);
   // FCF-Marge (seit 2026-08-27, Nutzerwunsch "FCF als Wert UND in Prozent"):
   // Yahoo liefert keinen fertigen Umsatzwert in fundamentals, aber
   // priceToSales (trailing) = marketCap / Umsatz - daraus laesst sich der
@@ -3642,10 +3656,10 @@ function renderStory(d){
   const fcfMarge = (fx.freeCashflow!=null && umsatzTTM!=null && umsatzTTM>0) ? fx.freeCashflow/umsatzTTM : null;
   const kennz = [
     ['Marktkap.', fmtGross(fx.marketCap) + (d.currency?(' '+d.currency):'')],
-    ['KGV ' + jahrTrailing, fx.trailingPE!=null ? fx.trailingPE.toFixed(1) : '—'],
+    ['KGV (letzte 12 Mon.)', fx.trailingPE!=null ? fx.trailingPE.toFixed(1) : '—'],
     ['KGV ' + jahrForward + ' (Schätzung)', fx.forwardPE!=null ? fx.forwardPE.toFixed(1) : '—'],
-    ['KUV ' + jahrTrailing, fx.priceToSales!=null ? fx.priceToSales.toFixed(1) : '—'],
-    ['KUV ' + jahrForward + ' (Schätzung)', fx.priceToSalesForward!=null ? fx.priceToSalesForward.toFixed(1) : '—'],
+    ['KUV (letzte 12 Mon.)', fx.priceToSales!=null ? fx.priceToSales.toFixed(1) : '—'],
+    ['KUV ' + jahrKuvForward + ' (Schätzung)', fx.priceToSalesForward!=null ? fx.priceToSalesForward.toFixed(1) : '—'],
     ['Free Cashflow', fx.freeCashflow!=null ? fmtGross(fx.freeCashflow) + (d.currency?(' '+d.currency):'') : '—'],
     ['FCF-Marge', fmtPct(fcfMarge)],
     ['Umsatzwachstum (YoY)', fmtPct(fx.revenueGrowth)],
