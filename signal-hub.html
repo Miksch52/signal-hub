@@ -380,10 +380,11 @@
       <label class="slabel">Min-Score <b id="minlbl">0</b>
         <input type="range" id="minscore" min="0" max="100" value="0" step="5"></label>
       <select id="sortby">
+        <option value="chance" selected>Sortierung: ⭐ Aussichtsreichste</option>
         <option value="score">Sortierung: Score</option>
         <option value="konsens">Sortierung: Quellen-Konsens</option>
         <option value="naehe">Sortierung: Nähe 52W-Hoch</option>
-        <option value="pivot" selected>Sortierung: Pivot-Qualität</option>
+        <option value="pivot">Sortierung: Pivot-Qualität</option>
         <option value="top">Sortierung: 🏆 Top-Kombi (Pivot+Branche+Quellen)</option>
         <option value="branche">Sortierung: Branchenstärke</option>
         <option value="persistenz">Sortierung: Leadership-Persistenz</option>
@@ -461,6 +462,7 @@
 </div>
 
 <script src="data/top_setups.js"></script>
+<script src="data/top10.js"></script>
 <script src="data/config.js"></script>
 <script src="/assets/marktampel.js"></script>
 <script>
@@ -507,7 +509,8 @@ let DATA=null, CONFIG=null, PIVOT=null, PIVOTMAP={}, PIVHIST=null;
 const PAGE_SIZE=100;
 let CURRENT_LIST=[], RENDER_LIMIT=PAGE_SIZE;
 // Standard = die urspruengliche Aufgabe (aussichtsreichste Chart-/Volumen-Setups im
-// Minervini/Livermore-Stil): Pivot-Sortierung, nur scharfe Pivot-Setups, Earnings
+// Minervini/Livermore-Stil): Sortierung "Aussichtsreichste" (seit 2026-12-19, vorher
+// Pivot-Qualitaet: stellte Werte mit Score um 45 nach oben), nur scharfe Pivot-Setups, Earnings
 // raus, Smart-Money/CMF mitgerechnet, Stage-2/Volumen muessen gruen sein.
 // "Basis/VCP" bewusst NICHT mit im Standard (Test 2026-07-18: schraenkt am
 // staerksten ein, 14->8 Treffer bei sonst gleicher Kombi) - per Chip zuschaltbar.
@@ -516,7 +519,7 @@ let CURRENT_LIST=[], RENDER_LIMIT=PAGE_SIZE;
 // (scorer.py::f_sektor_staerke) und zaehlt mit Gewicht 8 in den Score.
 // Bewusst NICHT mit drin: onlyNew/hideDepot/multiSrc (das ist Depot-/Frische-Filterung,
 // nicht Teil der Chart-/Volumen-Fragestellung) - siehe Wiki-Absatz "Standard-Ansicht".
-let state={markt:"alle",minscore:0,sort:"pivot",suche:"",typen:new Set(),hideEarnings:true,onlyNew:false,hideDepot:false,pivotOnly:true,faktoren:new Set(["stage2_trend","volumen_bestaetigung"]),smOn:true,smW:15,cmfW:10,multiSrc:false,hideExtended:true,hideGap80:true,shortOn:false,hideMegaphone:false,cheatInclude:false,topOnly:false,onlyFocus:false,topSetups:false,code33Only:false,hebelOnly:false};
+let state={markt:"alle",minscore:0,sort:"chance",suche:"",typen:new Set(),hideEarnings:true,onlyNew:false,hideDepot:false,pivotOnly:true,faktoren:new Set(["stage2_trend","volumen_bestaetigung"]),smOn:true,smW:15,cmfW:10,multiSrc:false,hideExtended:true,hideGap80:true,shortOn:false,hideMegaphone:false,cheatInclude:false,topOnly:false,onlyFocus:false,topSetups:false,code33Only:false,hebelOnly:false};
 // Anzeige-Label + Icon fuer die Quellen-Typen (rohe quelle_typ-Strings -> lesbar).
 const QUELLE_LABEL={markets360:"📊 Markets 360",trendscreener:"🧭 Trend-Screener"};
 function quelleLabel(typ){
@@ -743,6 +746,23 @@ async function ladeTopSetups(){
   if(TOPSET&&TOPSET.setups) TOPSET.setups.forEach(s=>{ if(s.ticker) TOPSETMAP[s.ticker]=s; });
 }
 function istTopSetup(t){ return !!TOPSETMAP[t.ticker]; }
+
+// Werte mit allen Minervini-Pflichtpunkten der Top-10-Rangliste (top10.py). Die
+// Regel lebt nur dort; hier wird sie gelesen, nie nachgerechnet. Aeltere Dateien
+// ohne bestanden_ticker liefern nur die zehn gelisteten Werte.
+let PFLICHT=new Set();
+async function ladeTop10(){
+  let d=null;
+  try{
+    const r=await fetch('data/top10.json',{cache:'no-store'});
+    if(r.ok) d=await r.json();
+  }catch(e){}
+  d=d||window.TOP10_DATA||{};
+  PFLICHT=new Set(d.bestanden_ticker||(d.liste||[]).map(x=>x.ticker));
+}
+function pflichtBadge(t){
+  return PFLICHT.has(t.ticker)?'<span class="badge-multisrc" title="Erfüllt die Pflichtpunkte der Top 10: Trend-Template 8/8, RS ab 80, ARMED höchstens 8 % unter bzw. BREAKOUT höchstens 5 % über dem Pivot, Stop höchstens 10 %. Kein Kaufsignal – Marktampel und Earnings prüfen.">✅ Pflichtpunkte</span>':'';
+}
 
 // Win-Rate-Balkendiagramm (2026-08-17, dataviz-Skill: ordinale Ramp, ein
 // Hue/--primary je Horizont, monoton hell->dunkel, validiert per
@@ -1250,7 +1270,12 @@ function render(){
   meta.textContent=mob?`${treffertxt} · ${stand}`:`${treffertxt} · Stand ${stand}${statusTxt}`;
   updateFilterCount(list.length);
 
-  if(state.sort==="konsens") list.sort((a,b)=>b.quellen.ausgaben-a.quellen.ausgaben||b.score-a.score);
+  if(state.sort==="chance"){
+    // Erst alle Pflichtpunkte erfuellt, darin der angezeigte Score (seit 2026-12-19).
+    const q=t=>{const p=pivotInfo(t);return p?(p.qualitaet||0):0;};
+    list.sort((a,b)=>PFLICHT.has(b.ticker)-PFLICHT.has(a.ticker)||effScore(b)-effScore(a)||q(b)-q(a));
+  }
+  else if(state.sort==="konsens") list.sort((a,b)=>b.quellen.ausgaben-a.quellen.ausgaben||b.score-a.score);
   else if(state.sort==="naehe") list.sort((a,b)=>b.faktoren.naehe_52w_hoch.wert-a.faktoren.naehe_52w_hoch.wert);
   else if(state.sort==="pivot"){
     // ARMED vor BREAKOUT (seit 2026-08-02 getauscht): unverzerrter Forward-Test
@@ -1621,7 +1646,7 @@ function karte(t,rang){
     </details>
     <div class="srcrow">${hebelBadge(t)}<span>📚 ${t.quellen.ausgaben} Ausgaben</span>${typen}
       ${konsensBadge}${code33Badge(t)}${canslimBadge(t)}${maBadge}
-      ${crvBadge(t)}${pivotBadge(t)}${paBadge(t)}${sparkline(t.ticker)}
+      ${pflichtBadge(t)}${crvBadge(t)}${pivotBadge(t)}${paBadge(t)}${sparkline(t.ticker)}
       ${t.neu?'<span class="badge-neu">⭐ NEU</span>':''}
       ${(t.faktoren.smart_money&&t.faktoren.smart_money.ampel==='gruen')?`<span class="badge-sm" title="${t.faktoren.smart_money.detail}">💰 Akkumulation</span>`:''}
       ${t.im_depot?'<span class="badge-depot">📌 im Depot</span>':''}
@@ -1793,7 +1818,7 @@ async function aktualisieren(btn){
       if(s.laeuft) sahLaufen=true;
       if(!s.laeuft && s.stand && s.stand!==alt){           // neue Daten -> Erfolg
         clearInterval(poll); clearTimeout(stopp);
-        await Promise.all([ladeDaten(), ladePivot(), ladePivotHistory(), ladeTopSetups()]); render();
+        await Promise.all([ladeDaten(), ladePivot(), ladePivotHistory(), ladeTopSetups(), ladeTop10()]); render();
         zeigeMarktRegime(); ladeVolleMarktampel(); ladeScoreBacktest(); fertig();
       } else if(sahLaufen && !s.laeuft){                   // Lauf beendet, aber KEINE neuen Daten
         clearInterval(poll); clearTimeout(stopp); fertig();
@@ -1909,7 +1934,7 @@ window.addEventListener('storage', (e) => {
   // nacheinander await'et hiess unnoetig auf die SUMME aller Ladezeiten zu
   // warten statt auf die langsamste einzelne. Der Browser laedt bis zu 6
   // Requests parallel pro Origin, signal-hub.html hat hier nur 5.
-  await Promise.all([ladeDaten(), ladeConfig(), ladePivot(), ladePivotHistory(), ladeTopSetups()]);
+  await Promise.all([ladeDaten(), ladeConfig(), ladePivot(), ladePivotHistory(), ladeTopSetups(), ladeTop10()]);
   initControls(); renderSettings(); render();
   ladeMarktCheck();       // fire-and-forget, blockiert den Haupt-Render nicht
   ladeVolleMarktampel();  // US-Chip auf die volle Minervini-Ampel upgraden

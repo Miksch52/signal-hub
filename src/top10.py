@@ -247,6 +247,7 @@ def rangliste(signals, pivot, crv=None, top_setups=None, anzahl=ANZAHL):
         "geprueft": geprueft,
         "bestanden": len(kandidaten),
         "marktampeln": ampeln,
+        "bestanden_ticker": [e["ticker"] for e in kandidaten],   # Sortierung im Signal-Hub
         "liste": kandidaten[:anzahl],
     }
 
