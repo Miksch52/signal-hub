@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Setup-Lernbuch</title>
+<style>
+:root {
+  --bg:       #F3F5F4;
+  --fl:       #FFFFFF;
+  --fl-tief:  #E9EDEB;
+  --linie:    #D2D9D6;
+  --tinte:    #15201C;
+  --leise:    #55635D;
+  --hauch:    #7C8984;
+  --petrol:   #0F6B5C;
+  --gut:      #1B7A45;
+  --gut-bg:   #DDF1E4;
+  --warn:     #9A5B00;
+  --warn-bg:  #FBEBCB;
+  --stop:     #B3261E;
+  --stop-bg:  #FBE0DD;
+  --radius:   10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:      #0E1510;
+    --fl:      #172118;
+    --fl-tief: #1E2B1F;
+    --linie:   #2C3D2E;
+    --tinte:   #E4EDE6;
+    --leise:   #8FA891;
+    --hauch:   #5D7260;
+    --petrol:  #2FD0A0;
+    --gut:     #34C46A;
+    --gut-bg:  #0D2718;
+    --warn:    #E8B15C;
+    --warn-bg: #2A1D00;
+    --stop:    #E2695A;
+    --stop-bg: #2A0A08;
+  }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:-apple-system,"SF Pro Text","Helvetica Neue",Arial,sans-serif;
+  background:var(--bg);color:var(--tinte);line-height:1.5;font-size:16px;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:var(--petrol);text-decoration:none}
+a:hover{text-decoration:underline}
+
+.kopf{
+  background:var(--fl);border-bottom:1px solid var(--linie);
+  padding:16px 20px 14px;display:flex;align-items:center;gap:12px;
+  position:sticky;top:0;z-index:10;
+}
+.kopf-titel{font-weight:700;font-size:17px;letter-spacing:-.01em}
+.kopf-sub{font-size:13px;color:var(--leise);margin-top:1px}
+.kopf-back{
+  font-size:13px;color:var(--petrol);font-family:ui-monospace,"SF Mono",monospace;
+  padding:5px 10px;border:1px solid var(--linie);border-radius:6px;
+  background:var(--fl);cursor:pointer;white-space:nowrap;
+}
+.kopf-back:hover{background:var(--fl-tief)}
+.kopf-spacer{flex:1}
+
+.wrap{max-width:860px;margin:0 auto;padding:20px 16px 80px}
+
+.lade{
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  padding:60px 20px;color:var(--leise);font-size:15px;
+}
+.spinner{
+  width:20px;height:20px;border:2px solid var(--linie);
+  border-top-color:var(--petrol);border-radius:50%;
+  animation:spin .8s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.fehler{
+  background:var(--stop-bg);border:1px solid var(--stop);border-radius:var(--radius);
+  padding:14px 16px;font-size:14px;color:var(--stop);margin:20px 0;
+}
+.kein-token{
+  background:var(--warn-bg);border:1px solid var(--warn);border-radius:var(--radius);
+  padding:16px 18px;font-size:14px;color:var(--warn);margin:20px 0;line-height:1.6;
+}
+
+.stand{
+  font-family:ui-monospace,"SF Mono",monospace;font-size:12px;
+  color:var(--hauch);margin-bottom:18px;
+}
+
+/* Gesamt-Kacheln */
+.kacheln{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-bottom:24px}
+.kachel{
+  background:var(--fl);border:1px solid var(--linie);border-radius:var(--radius);
+  padding:12px 14px;
+}
+.kachel-wert{
+  font-family:ui-monospace,"SF Mono",monospace;font-size:22px;font-weight:600;
+  color:var(--tinte);line-height:1.1;
+}
+.kachel-label{font-size:12px;color:var(--leise);margin-top:4px}
+.kachel.gut .kachel-wert{color:var(--gut)}
+.kachel.warn .kachel-wert{color:var(--warn)}
+.kachel.stop .kachel-wert{color:var(--stop)}
+
+/* Abschnitte */
+.abschnitt{margin-bottom:28px}
+.abschnitt-titel{
+  font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--hauch);margin-bottom:10px;font-family:ui-monospace,"SF Mono",monospace;
+}
+
+/* Tabelle */
+.tbl-wrap{overflow-x:auto;border:1px solid var(--linie);border-radius:var(--radius);background:var(--fl)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{
+  text-align:left;padding:9px 12px;
+  font-family:ui-monospace,"SF Mono",monospace;font-size:11px;font-weight:600;
+  letter-spacing:.06em;text-transform:uppercase;color:var(--hauch);
+  background:var(--fl-tief);border-bottom:1px solid var(--linie);white-space:nowrap;
+}
+td{padding:9px 12px;border-bottom:1px solid var(--linie);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:var(--fl-tief)}
+.num{font-family:ui-monospace,"SF Mono",monospace;text-align:right;white-space:nowrap}
+.grp{font-weight:600;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Farbige Zahlen */
+.pos{color:var(--gut)}
+.neg{color:var(--stop)}
+.neu{color:var(--warn)}
+
+/* Pille */
+.pille{
+  display:inline-block;padding:2px 8px;border-radius:20px;
+  font-size:11px;font-weight:600;font-family:ui-monospace,"SF Mono",monospace;
+  line-height:1.5;white-space:nowrap;
+}
+.pille.up{background:var(--gut-bg);color:var(--gut)}
+.pille.dn{background:var(--stop-bg);color:var(--stop)}
+
+/* Rule Candidates */
+.rules{display:flex;flex-direction:column;gap:8px}
+.rule{
+  background:var(--fl);border:1px solid var(--linie);border-radius:var(--radius);
+  padding:12px 14px;display:flex;align-items:flex-start;gap:10px;
+}
+.rule-icon{font-size:16px;line-height:1.4;flex-shrink:0}
+.rule-body{font-size:13.5px;line-height:1.5}
+.rule-key{
+  font-family:ui-monospace,"SF Mono",monospace;font-size:12px;
+  background:var(--fl-tief);border:1px solid var(--linie);
+  border-radius:4px;padding:1px 6px;margin-right:4px;
+}
+.rule-stats{font-size:12px;color:var(--leise);margin-top:3px;font-family:ui-monospace,"SF Mono",monospace}
+
+.leer{padding:24px;text-align:center;color:var(--hauch);font-size:13px}
+.pending-info{
+  background:var(--warn-bg);border:1px solid var(--warn);border-radius:8px;
+  padding:10px 14px;font-size:13px;color:var(--warn);margin-bottom:16px;
+}
+</style>
+</head>
+<body>
+
+<div class="kopf">
+  <div>
+    <div class="kopf-titel">📚 Setup-Lernbuch</div>
+    <div class="kopf-sub">Signal-Hub-Setups · 3-/5-Tages-Outcomes</div>
+  </div>
+  <div class="kopf-spacer"></div>
+  <a class="kopf-back" href="../Signal-Hub/signal-hub.html">← Signal-Hub</a>
+</div>
+
+<div class="wrap">
+  <div id="inhalt"><div class="lade"><div class="spinner"></div>Lädt…</div></div>
+</div>
+
+<script>
+const EL = id => document.getElementById(id);
+
+function fmt1(v){ return v == null ? '—' : v.toFixed(1) }
+function fmt2(v){ return v == null ? '—' : v.toFixed(2) }
+function pct(v){ return v == null ? '—' : v.toFixed(1) + ' %' }
+function cls(v){ return v == null ? '' : v > 0 ? 'pos' : v < 0 ? 'neg' : '' }
+
+function kachel(wert, label, art) {
+  return `<div class="kachel${art?' '+art:''}">
+    <div class="kachel-wert">${wert}</div>
+    <div class="kachel-label">${label}</div>
+  </div>`;
+}
+
+function tabelleHTML(rows, cols) {
+  if (!rows || !rows.length) return '<div class="leer">Noch keine ausgereiften Einträge.</div>';
+  const header = cols.map(c => `<th>${c.label}</th>`).join('');
+  const body = rows.map(r => {
+    const tds = cols.map(c => {
+      const v = r[c.key];
+      if (c.key === 'group') return `<td class="grp" title="${v}">${v}</td>`;
+      if (c.num) {
+        const colored = typeof v === 'number' && c.color ? `class="num ${cls(v)}"` : 'class="num"';
+        return `<td ${colored}>${c.fmt ? c.fmt(v) : fmt1(v)}</td>`;
+      }
+      return `<td>${v ?? '—'}</td>`;
+    }).join('');
+    return `<tr>${tds}</tr>`;
+  }).join('');
+  return `<div class="tbl-wrap"><table><thead><tr>${header}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+function gruppenTabelle(rows) {
+  const cols = [
+    {key:'group',  label:'Gruppe'},
+    {key:'sample_size',       label:'N',       num:true, fmt:v=>v??'—'},
+    {key:'pending',           label:'Offen',   num:true, fmt:v=>v??'—'},
+    {key:'win_rate_pct',      label:'Win %',   num:true, color:true, fmt:pct},
+    {key:'failure_rate_pct',  label:'Fail %',  num:true, color:false, fmt:pct},
+    {key:'stop_hit_rate_pct', label:'Stop %',  num:true, color:false, fmt:pct},
+    {key:'avg_3d_return_pct', label:'Ø 3d',    num:true, color:true, fmt:v=>v==null?'—':v.toFixed(2)+'%'},
+    {key:'avg_5d_return_pct', label:'Ø 5d',    num:true, color:true, fmt:v=>v==null?'—':v.toFixed(2)+'%'},
+    {key:'avg_5d_mfe_pct',    label:'MFE 5d',  num:true, color:true, fmt:v=>v==null?'—':v.toFixed(2)+'%'},
+    {key:'avg_5d_mae_pct',    label:'MAE 5d',  num:true, color:true, fmt:v=>v==null?'—':v.toFixed(2)+'%'},
+  ];
+  return tabelleHTML(rows, cols);
+}
+
+function ruleHTML(r) {
+  const e = r.evidence || {};
+  const icon = r.action === 'promote' ? '⬆️' : '⬇️';
+  const art = r.action === 'promote' ? 'up' : 'dn';
+  return `<div class="rule">
+    <div class="rule-icon">${icon}</div>
+    <div class="rule-body">
+      <span class="pille ${art}">${r.action === 'promote' ? 'Fördern' : 'Prüfen'}</span>
+      <span class="rule-key">${r.group_by}</span>${r.group}
+      <div class="rule-stats">Win ${pct(e.win_rate_pct)} · Ø 5d ${fmt2(e.avg_5d_return_pct)} % · MAE ${fmt2(e.avg_5d_mae_pct)} % · N=${e.sample_size}</div>
+    </div>
+  </div>`;
+}
+
+function render(d) {
+  const ov = d.overall || {};
+  const datumStr = d.generated_at ? d.generated_at.replace('T',' ').slice(0,16) : '—';
+
+  let html = `<div class="stand">Stand ${datumStr} · ${d.total_records} Einträge gesamt · ${d.matured_records} ausgereift · ${d.pending_records} offen</div>`;
+
+  if (d.pending_records > 0 && d.matured_records === 0) {
+    html += `<div class="pending-info">⏳ Noch keine ausgereiften Einträge — der erste Lernzyklus schließt nach 5 Handelstagen ab. Erster Report in ca. ${Math.max(1, 5 - Math.round(d.total_records / 300))} Tag(en).</div>`;
+  }
+
+  // Gesamt-Kacheln
+  if (ov.sample_size > 0) {
+    html += `<div class="kacheln">
+      ${kachel(pct(ov.win_rate_pct), 'Win-Rate', ov.win_rate_pct>=55?'gut':ov.win_rate_pct<45?'stop':'')}
+      ${kachel(pct(ov.failure_rate_pct), 'Fail-Rate', '')}
+      ${kachel(pct(ov.stop_hit_rate_pct), 'Stop getroffen', '')}
+      ${kachel((ov.avg_5d_return_pct!=null?ov.avg_5d_return_pct.toFixed(2)+'%':'—'), 'Ø 5d Return', ov.avg_5d_return_pct>0?'gut':ov.avg_5d_return_pct<0?'stop':'')}
+      ${kachel((ov.avg_5d_mfe_pct!=null?ov.avg_5d_mfe_pct.toFixed(2)+'%':'—'), 'Ø MFE 5d', 'gut')}
+      ${kachel((ov.avg_5d_mae_pct!=null?ov.avg_5d_mae_pct.toFixed(2)+'%':'—'), 'Ø MAE 5d', ov.avg_5d_mae_pct<-3?'stop':'')}
+      ${kachel(ov.sample_size, 'Stichprobe', '')}
+    </div>`;
+  }
+
+  // Rule Candidates
+  const rules = d.rule_candidates || [];
+  if (rules.length) {
+    html += `<div class="abschnitt">
+      <div class="abschnitt-titel">Regelhinweise (${rules.length})</div>
+      <div class="rules">${rules.map(ruleHTML).join('')}</div>
+    </div>`;
+  }
+
+  // Gruppen
+  const gruppen = d.groups || {};
+  const labels = {rating:'Tier', primary_trigger:'Primary Trigger', setup_tags:'Setup-Tag'};
+  for (const [key, rows] of Object.entries(gruppen)) {
+    html += `<div class="abschnitt">
+      <div class="abschnitt-titel">${labels[key]||key}</div>
+      ${gruppenTabelle(rows)}
+    </div>`;
+  }
+
+  EL('inhalt').innerHTML = html;
+}
+
+async function lade() {
+  const raw = localStorage.getItem('mts_v2');
+  if (!raw) {
+    EL('inhalt').innerHTML = '<div class="kein-token">Kein Gist-Zugang gefunden. Bitte zuerst die <a href="../Maick\'s Trading System.html#gist">Hauptapp verbinden</a> (Gist-Token eintragen). Das Setup-Lernbuch liest <code>stockbee-summary.json</code> aus dem Daten-Gist.</div>';
+    return;
+  }
+  let gistId, token;
+  try {
+    const v = JSON.parse(raw);
+    // _mtsGistWahl: ältester Gist zuerst
+    const ids = Array.isArray(v.gistIds) && v.gistIds.length ? v.gistIds : (v.gistId ? [v.gistId] : []);
+    gistId = ids[ids.length - 1] || v.gistId;
+    token = v.settings?.gistToken;
+  } catch(e) {}
+
+  if (!gistId || !token) {
+    EL('inhalt').innerHTML = '<div class="kein-token">Gist-Token oder Gist-ID fehlen. Bitte in der <a href="../Maick\'s Trading System.html#gist">Hauptapp</a> verbinden.</div>';
+    return;
+  }
+
+  try {
+    const res = await fetch(`https://api.github.com/gists/${gistId}`, {
+      headers: {Authorization: `token ${token}`, Accept: 'application/vnd.github.v3+json'}
+    });
+    if (!res.ok) throw new Error(`Gist ${res.status}`);
+    const gist = await res.json();
+    const file = gist.files?.['stockbee-summary.json'];
+    if (!file) {
+      EL('inhalt').innerHTML = '<div class="kein-token">⏳ <code>stockbee-summary.json</code> noch nicht im Gist. Der Workflow schreibt sie täglich um 13:00 Uhr — bitte nach dem ersten erfolgreichen Lauf zurückkommen.</div>';
+      return;
+    }
+    const data = JSON.parse(file.content || file.raw_url ? (file.content || await (await fetch(file.raw_url)).text()) : '{}');
+    render(data);
+  } catch(e) {
+    EL('inhalt').innerHTML = `<div class="fehler">Fehler beim Laden: ${e.message}</div>`;
+  }
+}
+
+lade();
+</script>
+</body>
+</html>
