@@ -1085,13 +1085,21 @@ function setFundDeep(fx){
   const el = document.getElementById('funddeepwrap');
   if(!el) return;
   const keys = ['returnOnEquity','profitMargins','debtToEquity','currentRatio','priceToBook','dividendYield','payoutRatio'];
+  // Ohne Dividende (seit 2026-12-20, Nutzerentscheidung): Rendite und
+  // Ausschuettungsquote grau "keine Dividende" statt rot bzw. gruen - die
+  // Erklaerung sagt selbst, dass keine Dividende kein negatives Signal ist,
+  // und eine Quote von 0 % ist keine erfuellte Vorsichtsregel.
+  const keineDividende = !!fx && !(fx.dividendYield > 0) && !(fx.dividendRate > 0)
+    && (fx.dividendYield === 0 || fx.dividendRate === 0 || fx.payoutRatio === 0);
   const zeilen = keys.map(k => {
-    const fi = FUND_DEEP_INFO[k], v = fx ? fx[k] : null, a = ampelFundDeep(k, v);
+    const fi = FUND_DEEP_INFO[k], v = fx ? fx[k] : null;
+    const ohneDiv = keineDividende && (k === 'dividendYield' || k === 'payoutRatio');
+    const a = ohneDiv ? 'na' : ampelFundDeep(k, v);
     return {a, html: `<div class="krit-z k-${a}" title="${fi.explain}">
       <span class="dot d-${a}"></span>
       <span class="krit-l">${fi.icon} ${fi.label}</span>
-      <span class="krit-w">${fmtFundDeep(k, v)}</span>
-      <span class="krit-s">${FUND_DEEP_SCHWELLE[k]} · <b>${AMPEL_WORT[a]}</b></span>
+      <span class="krit-w">${ohneDiv ? '—' : fmtFundDeep(k, v)}</span>
+      <span class="krit-s">${FUND_DEEP_SCHWELLE[k]} · <b>${ohneDiv ? 'keine Dividende' : AMPEL_WORT[a]}</b></span>
     </div>`};
   });
   const n = a => zeilen.filter(z => z.a===a).length;
