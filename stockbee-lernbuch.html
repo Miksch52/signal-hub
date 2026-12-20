@@ -288,28 +288,31 @@ function render(d) {
   EL('inhalt').innerHTML = html;
 }
 
+function ls(k){ try{ return localStorage.getItem(k)||''; }catch(e){ return ''; } }
+
 async function lade() {
-  const raw = localStorage.getItem('mts_v2');
-  if (!raw) {
-    EL('inhalt').innerHTML = '<div class="kein-token">Kein Gist-Zugang gefunden. Bitte zuerst die <a href="../Maick\'s Trading System.html#gist">Hauptapp verbinden</a> (Gist-Token eintragen). Das Setup-Lernbuch liest <code>stockbee-summary.json</code> aus dem Daten-Gist.</div>';
-    return;
-  }
-  let gistId, token;
-  try {
-    const v = JSON.parse(raw);
-    // _mtsGistWahl: ältester Gist zuerst
-    const ids = Array.isArray(v.gistIds) && v.gistIds.length ? v.gistIds : (v.gistId ? [v.gistId] : []);
-    gistId = ids[ids.length - 1] || v.gistId;
-    token = v.settings?.gistToken;
-  } catch(e) {}
+  // Token und Gist-ID: separate localStorage-Schlüssel (wie gist-speicher.js)
+  const token = ls('mts_gist_token') || ls('gh_gist_token');
+  const gistId = ls('mts_gist_id') || ls('mtsp_gist_id');
 
-  if (!gistId || !token) {
-    EL('inhalt').innerHTML = '<div class="kein-token">Gist-Token oder Gist-ID fehlen. Bitte in der <a href="../Maick\'s Trading System.html#gist">Hauptapp</a> verbinden.</div>';
+  if (!token) {
+    EL('inhalt').innerHTML = '<div class="kein-token">Kein Gist-Token gefunden. Bitte zuerst die <a href="../Maick\'s Trading System.html">Hauptapp</a> öffnen und den Gist-Token eintragen — danach lädt diese Seite automatisch.</div>';
     return;
   }
 
   try {
-    const res = await fetch(`https://api.github.com/gists/${gistId}`, {
+    // Gist-ID ggf. über API ermitteln (wie gist-speicher.js::gistId)
+    let id = gistId;
+    if (!id) {
+      const liste = await (await fetch('https://api.github.com/gists?per_page=100', {
+        headers: {Authorization: `token ${token}`, Accept: 'application/vnd.github.v3+json'}
+      })).json();
+      const ziel = (liste||[]).filter(g => g.files?.['maick-trading-system.json'])
+        .sort((a,b) => (a.created_at||'').localeCompare(b.created_at||''))[0];
+      if (!ziel) { EL('inhalt').innerHTML = '<div class="kein-token">Kein Daten-Gist gefunden. Bitte die Hauptapp verbinden.</div>'; return; }
+      id = ziel.id;
+    }
+    const res = await fetch(`https://api.github.com/gists/${id}`, {
       headers: {Authorization: `token ${token}`, Accept: 'application/vnd.github.v3+json'}
     });
     if (!res.ok) throw new Error(`Gist ${res.status}`);
