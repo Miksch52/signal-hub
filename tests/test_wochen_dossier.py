@@ -372,3 +372,24 @@ def test_jedes_kuerzel_bekommt_setup_knopf():
     assert "function tkKnopf" in s and 'class="sa" href="setup-detail.html?ticker=' in s
     # keine nackten Kuerzel mehr in Vergleich, Narrativen und Tabellen
     assert "esc(x.ticker)).join(', ')" not in s and "`<b>${esc(t)}</b>`" not in s
+
+
+# ---------------------------------------------------------------- Zeitungsaufbau (seit 2026-12-21)
+
+def test_zeitungsaufbau_deckblatt_und_zwei_buecher():
+    """Deckblatt mit Inhaltsverzeichnis, Buch 1 Boerse vor Buch 2 Themen;
+    im Druck steht das Deckblatt allein, Buch 2 beginnt auf neuer Seite."""
+    s = _seite()
+    assert 'class="deckblatt"' in s and "anreisserHtml(d) + inhaltHtml(d)" in s
+    assert ".deckblatt{break-after:page}" in s and ".buchkopf.zwei{break-before:page}" in s
+    zusammenbau = s[s.index("const buch2 = "):s.index("$('#inhalt').hidden = false")]
+    assert zusammenbau.index("buchkopfHtml(d, 'eins')") < zusammenbau.index("termineHtml(d)") \
+        < zusammenbau.index("kands") < zusammenbau.index("buchkopfHtml(d, 'zwei')")
+    # Thementeil steht nur in Buch 2, Mein Teil bleibt im Boersenteil
+    buch2 = s[s.index("const buch2 = "):s.index("\n", s.index("const buch2 = "))]
+    assert "themenHtml(d)" in buch2 and "wetterHtml(d)" in buch2
+    assert zusammenbau.index('id="privat"') < zusammenbau.index("buchkopfHtml(d, 'zwei')")
+    # jeder Eintrag im Inhaltsverzeichnis hat ein Sprungziel auf der Seite
+    import re
+    for ziel in set(re.findall(r"\['([a-z0-9]+)', '[^']+', ", s[s.index("function buecher(d)"):s.index("function inhaltHtml(d)")])) - {"eins", "zwei"}:
+        assert f'id="{ziel}"' in s, ziel
