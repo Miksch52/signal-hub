@@ -31,7 +31,8 @@ MAX_VERSUCHE = 3               # danach gilt eine Ausgabe als nicht lesbar
 NUR_DATEIEN_BIS_TAGE = 21      # entspricht dem R2-Fenster
 AUFBEWAHRUNG_TAGE = 180
 MAX_ZEICHEN = 600_000
-WARTEN_UEBERLASTET = (20, 60, 120)   # Sekunden, bei HTTP 500/503
+WARTEN_UEBERLASTET = (20, 60, 120)   # Sekunden, bei Überlastung oder Zeitüberschreitung
+VORUEBERGEHEND = (500, 502, 503, 504)
 LAENGEN = {"name": 80, "ticker": 12, "wkn": 12, "these": 320, "marke": 140, "risiko": 220}
 HALTUNGEN = ("positiv", "neutral", "negativ")
 
@@ -90,13 +91,24 @@ def frage_gemini(text, schluessel, modell):
     return json.loads("".join(t.get("text", "") for t in teile)), nutzung
 
 
+def voruebergehend(fehler):
+    """Überlastung oder Zeitüberschreitung bei Google: nicht die Schuld der
+    Ausgabe, später erneut (seit 2026-12-21; vorher zählte ein Timeout als
+    Fehlversuch und konnte eine Ausgabe dauerhaft sperren)."""
+    if isinstance(fehler, urllib.error.HTTPError):
+        return fehler.code in VORUEBERGEHEND
+    if isinstance(fehler, urllib.error.URLError):
+        fehler = fehler.reason
+    return isinstance(fehler, (TimeoutError, ConnectionError))
+
+
 def mit_wiederholung(frage, text, warte=time.sleep):
-    """Überlastung bei Google (500/503) ist meist kurz: warten und erneut."""
+    """Überlastung bei Google ist meist kurz: warten und erneut."""
     for pause in WARTEN_UEBERLASTET:
         try:
             return frage(text)
-        except urllib.error.HTTPError as e:
-            if e.code not in (500, 503):
+        except Exception as e:
+            if not voruebergehend(e):
                 raise
             warte(pause)
     return frage(text)
@@ -210,7 +222,7 @@ def lauf(ordner, pfad_index, frage, heute=None, seiten=seiten_text, warte=time.s
     heute = heute or date.today()
     index = lade_index(pfad_index)
     index["ausgaben"].pop(neu, None)    # gezielt noch einmal auswerten
-    fertig = fehler = 0
+    fertig = fehler = ueberlastet = 0
     for nr, name in enumerate(offene(ordner, index, heute), start=1):
         datum = datum_von(ordner, name)
         try:
@@ -226,13 +238,21 @@ def lauf(ordner, pfad_index, frage, heute=None, seiten=seiten_text, warte=time.s
             print(f"Ausgabe {nr}: {len(werte)} von {len(roh.get('werte', []))} Werten belegt, {nutzung.get('promptTokenCount', '?')} "
                   f"Token rein, {nutzung.get('candidatesTokenCount', '?')} raus, "
                   f"{nutzung.get('thoughtsTokenCount', 0)} Denken")
-        except urllib.error.HTTPError as e:
-            # Zugang/Kontingent: nicht der Fehler der Ausgabe, nicht mitzählen.
-            print(f"Ausgabe {nr}: HTTP {e.code} {kontingent(e)}".rstrip())
-            fehler += 1
-            if e.code in (400, 401, 403, 404, 429):
-                break
         except Exception as e:
+            if voruebergehend(e):
+                # Google bleibt überlastet: kein Versuch verbraucht, die übrigen
+                # Ausgaben gar nicht erst anfragen - der nächste Lauf holt sie nach.
+                grund = f"HTTP {e.code}" if isinstance(e, urllib.error.HTTPError) else type(e).__name__
+                print(f"Ausgabe {nr}: Google überlastet ({grund}), Rest im nächsten Lauf.")
+                ueberlastet += 1
+                break
+            if isinstance(e, urllib.error.HTTPError):
+                # Zugang/Kontingent: nicht der Fehler der Ausgabe, nicht mitzählen.
+                print(f"Ausgabe {nr}: HTTP {e.code} {kontingent(e)}".rstrip())
+                fehler += 1
+                if e.code in (400, 401, 403, 404, 429):
+                    break
+                continue
             print(f"Ausgabe {nr}: {type(e).__name__}")
             alt = index["ausgaben"].get(name, {})
             index["ausgaben"][name] = {"datum": datum, "versuche": alt.get("versuche", 0) + 1}
@@ -242,8 +262,8 @@ def lauf(ordner, pfad_index, frage, heute=None, seiten=seiten_text, warte=time.s
     index["stand"] = datetime.now().strftime("%Y-%m-%dT%H:%M")
     with open(pfad_index, "w", encoding="utf-8") as f:
         json.dump(index, f, ensure_ascii=False, separators=(",", ":"))
-    print(f"{fertig} ausgewertet, {fehler} Fehler.")
-    return fertig, fehler
+    print(f"{fertig} ausgewertet, {fehler} Fehler" + (", Google überlastet." if ueberlastet else "."))
+    return fertig, fehler, ueberlastet
 
 
 def main():
@@ -256,10 +276,13 @@ def main():
     if not schluessel:
         sys.exit("GEMINI_API_KEY fehlt.")
     modell = os.environ.get("GEMINI_MODELL", "").strip() or MODELL
-    fertig, fehler = lauf(args.pdfs, args.index, lambda t: frage_gemini(t, schluessel, modell),
+    fertig, fehler, ueberlastet = lauf(args.pdfs, args.index, lambda t: frage_gemini(t, schluessel, modell),
                         neu=args.neu)
     if fehler and not fertig:
         sys.exit(1)
+    if ueberlastet:
+        # Kein roter Lauf: der tägliche Lauf holt die Ausgaben nach.
+        print("::warning::Gemini überlastet - offene Ausgaben folgen im nächsten Lauf.")
 
 
 if __name__ == "__main__":
