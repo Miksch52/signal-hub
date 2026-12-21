@@ -114,3 +114,20 @@ def test_datum_in_worten_ist_erlaubt():
 def test_rendite_mit_einer_nachkommastelle_ist_erlaubt():
     s = GUT[:2] + [{"text": "Die Rendite stieg um 0,1 Prozentpunkte.", "quellen": [2]}]
     assert len(la.erstelle(_dossier(), [], schluessel="x", frage=_antwort(s))["leitartikel"]["saetze"]) == 3
+
+
+def test_zeitueberschreitung_wird_einmal_wiederholt(capsys):
+    versuche = []
+
+    def frage(text):
+        versuche.append(1)
+        raise TimeoutError()
+    assert la.erstelle(_dossier(), [], schluessel="x", frage=frage, warte=lambda s: None)["leitartikel"] is None
+    assert len(versuche) == 2 and "TimeoutError" in capsys.readouterr().out
+
+
+def test_quelle_null_sind_die_zahlen_der_ausgabe():
+    s = [dict(x, quellen=[0]) for x in GUT[:3]]
+    l = la.erstelle(_dossier(), [], schluessel="x", frage=_antwort(s))["leitartikel"]
+    assert len(l["saetze"]) == 3 and l["saetze"][0]["quellen"] == [la.FAKTEN_QUELLE]
+    assert la.FAKTEN_QUELLE["link"].startswith("#")        # interner Sprung, kein fremder Link
