@@ -120,7 +120,7 @@ jobs:
           # Kursspeicher. Fehlt er, entfaellt nur diese Rubrik.
           mkdir -p daten/kursspeicher
           rclone copy r2:signalhub-magazine/kursspeicher/ daten/kursspeicher/ \
-            --include "index.json.gz" --include "status.json" || true
+            --include "index.json.gz" --include "leiste.json.gz" --include "status.json" || true
           ls -la daten/Signal-Hub/data | head
 
       # Seit 2026-12-12: KW 50 entstand Sa 00:55 nach dem letzten Freitagslauf -

@@ -204,6 +204,12 @@
      steht das Deckblatt allein auf Seite 1, Buch 2 beginnt auf neuer Seite. */
   .deckblatt{margin-bottom:6px}
   main [id]{scroll-margin-top:72px}
+  /* Ticker-Leiste (seit 2026-12-21): Wochenaenderung wie im frueheren Kurier, statisch (kein Lauftext) */
+  .leiste{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;margin:9px 0 0;padding:7px 0;
+          border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:12.5px;font-variant-numeric:tabular-nums}
+  .leiste span{white-space:nowrap}
+  .leiste b{font-weight:700;margin-right:4px}
+  .leiste em{font-style:normal;color:var(--muted);margin-right:4px}
   .deckblatt .zeitung{border-bottom:3px double var(--line);padding-bottom:10px;margin-bottom:13px}
   .anreisser{list-style:none;margin:6px 0 0;padding:0}
   .anreisser li{padding:6px 0;border-top:1px solid var(--line2);font-size:14px;line-height:1.35}
@@ -261,9 +267,13 @@
     header{position:static}
     header,.pdf-knopf{display:none}
     .deckblatt{break-after:page}
-    .deckblatt .zeitung .titel{font-size:56px}
+    .deckblatt .zeitung .titel{font-size:48px}
+    .deckblatt .karte{padding:10px 14px;margin-bottom:9px}
+    .anreisser li{padding:4px 0}
     .toc a{min-height:0;padding:4px 0;font-size:13px}
-    .toc{grid-template-columns:1fr 1fr}
+    .toc{grid-template-columns:2fr 1fr}
+    .toc [data-buch="eins"] ol{columns:2;column-gap:16px}
+    .toc li{break-inside:avoid}
     .buchkopf.zwei{break-before:page}
     .buchkopf{break-after:avoid}
     .karte,section{break-inside:avoid}
@@ -513,19 +523,34 @@ function kopfHtml(d){
   const aufmacher = pause.length
     ? `Kaufpause: Marktampel ${pause.join(' und ')} steht auf Rot`
     : (n ? `${n} Kandidat${n === 1 ? '' : 'en'} für die neue Woche` : 'Keine Top-Setups in dieser Woche');
-  const bilanz = (d.wochenbilanz || []).filter(b => typeof b.woche_pct === 'number')
-    .map(b => `${esc(KURZ[b.name] || b.name)} ${pz(b.woche_pct)}`).join(' · ');
+  // Wochenänderung der Indizes steht seit 2026-12-21 in der Ticker-Leiste (leisteHtml), nicht mehr hier
   const tag = (d.wochenbilanz || [])[0]?.datum || d.erstellt;
   const kw = String(d.kw || '').split('-KW');
   return '<div class="deckblatt"><div class="zeitung"><div class="dachzeile">Maick Trading System</div>' +
     '<div class="titel">Wochenendausgabe</div>' +
-    `<div class="datum">${kw.length === 2 ? `KW ${esc(kw[1])} · ` : ''}Schlusskurse vom ${datumLang(tag)}</div></div>` +
+    `<div class="datum">${kw.length === 2 ? `KW ${esc(kw[1])} · ` : ''}Schlusskurse vom ${datumLang(tag)}</div>${leisteHtml(d)}</div>` +
     `<section class="karte"><div class="eyebrow">Aufmacher</div><div class="aufmacher">${esc(aufmacher)}</div>` +
-    (bilanz ? `<div class="unterzeile">Die Woche: ${bilanz}</div>` : '') +
     (pause.length && n ? `<div class="unterzeile">${n} Kandidat${n === 1 ? '' : 'en'} stehen trotzdem auf der Liste, zur Beobachtung.</div>` : '') +
     (d.berichtigung ? `<div class="warnbox"><b>Berichtigte Ausgabe:</b> ${esc(d.berichtigung)}</div>` : '') +
     ((d.termine || {}).wochenfokus ? `<div class="fokus"><b>Wochenfokus:</b> ${esc(d.termine.wochenfokus)}</div>` : '') +
     '</section>' + anreisserHtml(d) + inhaltHtml(d) + '</div>';
+}
+
+// Ticker-Leiste: Wochenbilanz-Indizes plus tickerleiste (Kursspeicher leiste.json.gz), Woche gegen Vorwoche
+const LEISTE_KURZ = {'Dow Jones':'Dow', 'Russell 2000':'Russell 2000', 'DAX':'DAX', 'US-Rendite 10 J.':'US 10 J.', 'Öl (WTI)':'Öl WTI'};
+function leisteHtml(d){
+  const b = (d.wochenbilanz || []).map(x => ({name: KURZ[x.name] || x.name, wert: zahlDe(x.schluss, 0), w: x.woche_pct, txt: pz(x.woche_pct)}));
+  const t = (d.tickerleiste || []).map(x => x.art === 'rendite'
+    ? {name: LEISTE_KURZ[x.name] || x.name, wert: zahlDe(x.schluss, 2) + ' %', w: null,
+       txt: typeof x.woche_pp === 'number' ? x.woche_pp.toLocaleString('de-DE', {minimumFractionDigits:2, maximumFractionDigits:2, signDisplay:'exceptZero'}) + ' Pp' : '–'}
+    : {name: LEISTE_KURZ[x.name] || x.name, wert: zahlDe(x.schluss, x.symbol === 'CL=F' ? 2 : 0) + (x.symbol === 'CL=F' ? ' $' : ''), w: x.symbol === 'CL=F' ? null : x.woche_pct, txt: pz(x.woche_pct)});
+  // Zins und Oel ohne Gruen/Rot: steigend ist dort nicht "gut" (w: null = neutral)
+  // Reihenfolge wie eine Boersenzeile: USA, Europa, dann Zins und Oel
+  const rang = ['S&P 500', 'Nasdaq', 'Dow', 'Russell 2000', 'STOXX 600', 'DAX', 'US 10 J.', 'Öl WTI'];
+  const alle = b.concat(t).sort((x, y) => (rang.indexOf(x.name) + 99) % 99 - (rang.indexOf(y.name) + 99) % 99);
+  if(!alle.length) return '';
+  return '<div class="leiste" aria-label="Wochenänderung">' + alle.map(x =>
+    `<span><b>${esc(x.name)}</b><em>${esc(x.wert)}</em><span class="${vz(x.w)}">${esc(x.txt)}</span></span>`).join('') + '</div>';
 }
 
 // Anreisser auf dem Deckblatt: je eine Schlagzeile aus dem Thementeil (nur Titel, wie im Buch 2)
@@ -817,7 +842,7 @@ function wetterHtml(d){
     `<div class="quelle"><span>Quelle:</span><a href="${esc(w.quelle)}" target="_blank" rel="noopener noreferrer">${esc(w.lizenz || 'open-meteo.com')}</a></div></section>`;
 }
 
-const MARKT_NAMEN = {us:'USA', eu:'Europa', index:'Indizes'};
+const MARKT_NAMEN = {us:'USA', eu:'Europa', index:'Indizes', leiste:'Ticker-Leiste'};
 function systemHtml(d){
   const s = d.system || {};
   const ks = s.kursspeicher;

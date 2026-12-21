@@ -32,7 +32,10 @@ Universum: data/universum.json (Trend-Screener-Verzeichnis, ~2.100 Werte)
 + alle yahoo_symbol aus data/signals.json + die drei Indizes, die das System
 schon nutzt (^GSPC, ^IXIC, ^STOXX; Symbole seit Monaten im Einsatz).
 
-Format je Markt (us, eu, index):
+Seit 2026-12-21 zusaetzlich Markt "leiste" (LEISTE, Ticker-Leiste der
+Wochenendausgabe) in eigener Datei leiste.json.gz.
+
+Format je Markt (us, eu, index, leiste):
   {"meta": {"version": 1, "markt", "erstellt", "quelle", "soll", "ist",
             "abdeckung", "neuester_bar"},
    "werte": {SYMBOL: {"d": [...], "o", "h", "l", "c", "v", "a": [...],
@@ -69,7 +72,12 @@ WORKERS = 5
 PAUSE = 0.2
 WIEDERHOL_PAUSE = 2
 INDIZES = ["^GSPC", "^IXIC", "^STOXX"]
-MAERKTE = ("us", "eu", "index")
+# Ticker-Leiste der Wochenendausgabe (seit 2026-12-21, reine Anzeige): eigener
+# Markt "leiste", damit ein Ausfall hier nie die Notbremse von index.json.gz
+# (Wochenbilanz, Kursschatten) ausloest. Dow, Russell 2000, DAX, Rendite der
+# 10-jaehrigen US-Anleihe (^TNX = Rendite in %), WTI-Oel (Frontmonat).
+LEISTE = ["^DJI", "^RUT", "^GDAXI", "^TNX", "CL=F"]
+MAERKTE = ("us", "eu", "index", "leiste")
 
 UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15"}
 try:
@@ -210,7 +218,7 @@ def aktualisiere(symbol, alt, heute, abruf=None):
 # ---------------------------------------------------------------------------
 def lade_universum(data_dir=DATA):
     """{markt: [symbole]} aus universum.json + signals.json + Indizes."""
-    maerkte = {"us": set(), "eu": set(), "index": set(INDIZES)}
+    maerkte = {"us": set(), "eu": set(), "index": set(INDIZES), "leiste": set(LEISTE)}
     try:
         with open(os.path.join(data_dir, "universum.json"), encoding="utf-8") as f:
             for z in json.load(f).get("zeilen", []):
