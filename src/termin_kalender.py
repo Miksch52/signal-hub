@@ -24,9 +24,18 @@ Stand: an den offiziellen Seiten geprueft am 2026-12-11
 Uhrzeit FOMC-Statement 14:00 US-Ostkuestenzeit: so im Fed-Presse-Feed
 (press_monetary.xml, 09.12.2026 19:00 GMT) und im Handelswoche-Artifact
 doppelt belegt. Fuer die EZB ist keine Uhrzeit geprueft -> keine Angabe.
+
+Ergaenzt 2026-12-21 (Zusammenfuehrung mit der Wochen-Terminvorschau):
+  BEA     https://www.bea.gov/news/schedule/full und /next-year (PCE, 08:30)
+  Census  https://www.census.gov/retail/release_schedule.html
+          (Advance Monthly Retail Trade, 08:30)
+  DOL     Erstantraege auf Arbeitslosenhilfe: Regeltermin donnerstags 08:30
+          US-Ostkuestenzeit, faellt der Donnerstag auf einen US-Bundesfeiertag,
+          erscheinen sie am Mittwoch davor. Als Regel berechnet, nicht je Woche
+          geprueft (Kennzeichen "regel" im Termin).
 """
 
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 GEPRUEFT = "2026-12-11"
@@ -42,6 +51,9 @@ QUELLEN = {
     "cpi": "https://www.bls.gov/schedule/news_release/cpi.htm",
     "jobs": "https://www.bls.gov/schedule/news_release/empsit.htm",
     "ppi": "https://www.bls.gov/schedule/news_release/ppi.htm",
+    "pce": "https://www.bea.gov/news/schedule/full",
+    "retail": "https://www.census.gov/retail/release_schedule.html",
+    "claims": "https://www.dol.gov/ui/data.pdf",
 }
 
 # FOMC: (Tag 1, Tag 2 = Entscheid, mit Projektionen)
@@ -78,6 +90,35 @@ PPI = [("2026-12-15", "11/2026"), ("2027-01-14", "12/2026"), ("2027-02-12", "01/
        ("2027-09-10", "08/2027"), ("2027-10-15", "09/2027"), ("2027-11-12", "10/2027"),
        ("2027-12-15", "11/2027")]
 
+# BEA: Personal Income and Outlays (PCE-Preisindex), (Veroeffentlichung, Berichtsmonat)
+PCE = [("2026-12-23", "11/2026"), ("2027-01-28", "12/2026"), ("2027-02-25", "01/2027"),
+       ("2027-03-31", "02/2027"), ("2027-04-29", "03/2027"), ("2027-05-27", "04/2027"),
+       ("2027-06-25", "05/2027"), ("2027-07-29", "06/2027"), ("2027-08-25", "07/2027"),
+       ("2027-09-30", "08/2027"), ("2027-10-28", "09/2027"), ("2027-11-24", "10/2027")]
+# (naechster Termin laut BEA: 2027-12-22 fuer 11/2027 - liegt nach GUELTIG_BIS, beim Erneuern eintragen)
+# Census: Advance Monthly Retail Trade (Einzelhandelsumsaetze)
+RETAIL = [("2026-12-16", "11/2026"), ("2027-01-15", "12/2026"), ("2027-02-17", "01/2027"),
+          ("2027-03-16", "02/2027"), ("2027-04-16", "03/2027"), ("2027-05-14", "04/2027"),
+          ("2027-06-16", "05/2027"), ("2027-07-16", "06/2027"), ("2027-08-16", "07/2027"),
+          ("2027-09-16", "08/2027"), ("2027-10-15", "09/2027"), ("2027-11-16", "10/2027"),
+          ("2027-12-15", "11/2027")]
+
+
+def _us_feiertage_donnerstag(jahr):
+    """US-Bundesfeiertage, die auf einen Donnerstag fallen koennen (feste Tage
+    und Thanksgiving = 4. Donnerstag im November)."""
+    tage = {date(jahr, 1, 1), date(jahr, 6, 19), date(jahr, 7, 4), date(jahr, 11, 11), date(jahr, 12, 25)}
+    erster = date(jahr, 11, 1)
+    tage.add(erster + timedelta(days=(3 - erster.weekday()) % 7 + 21))
+    return tage
+
+
+def erstantraege_tag(donnerstag):
+    """Regeltermin der Erstantraege fuer die Woche dieses Donnerstags."""
+    if donnerstag in _us_feiertage_donnerstag(donnerstag.year):
+        return donnerstag - timedelta(days=1)
+    return donnerstag
+
 
 def berlin_zeit(tag, us_uhrzeit):
     """US-Ostkuestenzeit -> Berliner Uhrzeit 'HH:MM' (beachtet, dass USA und
@@ -99,16 +140,33 @@ def alle_termine():
                   "titel": "EZB-Zinsentscheid", "hinweis": "mit Pressekonferenz", "quelle": QUELLEN["ezb"]})
     for liste, titel, q in ((CPI, "US-Verbraucherpreise (CPI)", "cpi"),
                             (JOBS, "US-Arbeitsmarktbericht", "jobs"),
-                            (PPI, "US-Erzeugerpreise (PPI)", "ppi")):
+                            (PPI, "US-Erzeugerpreise (PPI)", "ppi"),
+                            (PCE, "US-Konsumausgaben und PCE-Preise", "pce"),
+                            (RETAIL, "US-Einzelhandelsumsätze", "retail")):
         for tag, monat in liste:
             t.append({"datum": tag, "zeit": berlin_zeit(tag, time(8, 30)), "art": "konjunktur", "region": "USA",
                       "titel": f"{titel} für {monat}", "quelle": QUELLEN[q]})
     return sorted(t, key=lambda x: (x["datum"], x["zeit"] or "99"))
 
 
+def erstantraege_zwischen(von, bis):
+    aus, tag = [], von + timedelta(days=(3 - von.weekday()) % 7)
+    while tag <= bis + timedelta(days=1):
+        t = erstantraege_tag(tag)
+        if von <= t <= bis:
+            s = t.isoformat()
+            aus.append({"datum": s, "zeit": berlin_zeit(s, time(8, 30)), "art": "konjunktur", "region": "USA",
+                        "titel": "US-Erstanträge auf Arbeitslosenhilfe", "regel": True,
+                        "hinweis": "Regeltermin, nicht einzeln geprüft", "quelle": QUELLEN["claims"]})
+        tag += timedelta(days=7)
+    return aus
+
+
 def termine_zwischen(von, bis):
     """Alle Termine mit von <= datum <= bis (date-Objekte)."""
-    return [t for t in alle_termine() if von <= date.fromisoformat(t["datum"]) <= bis]
+    t = [t for t in alle_termine() if von <= date.fromisoformat(t["datum"]) <= bis]
+    t += erstantraege_zwischen(von, bis)
+    return sorted(t, key=lambda x: (x["datum"], x["zeit"] or "99"))
 
 
 def laeuft_aus(bis):

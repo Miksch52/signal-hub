@@ -46,6 +46,7 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import termin_kalender
+import wochen_themen
 
 HIER = os.path.dirname(os.path.abspath(__file__))       # .../Signal-Hub/src
 PROJEKT = os.path.dirname(HIER)                           # .../Signal-Hub
@@ -558,9 +559,14 @@ def kalenderwoche(d, jetzt):
 
 
 def baue_dossier(d, vorwoche=None, jetzt=None, warn_tage=EARNINGS_WARN_TAGE_STANDARD, schlagzeilen=None,
-                 im_gespraech=None, narrative=None):
+                 im_gespraech=None, narrative=None, themen=None, aufzug=None, wetter=None, earnings_universum=None):
     jetzt = jetzt or datetime.now(timezone.utc)
     kands, n_setups = kandidaten(d, warn_tage)
+    t = termine(d, jetzt)
+    # Seit 2026-12-21 (Zusammenfuehrung mit der Wochen-Terminvorschau): Quartalszahlen
+    # aller Universum-Werte (Watchlist-Abgleich nur im Browser) und der Wochenfokus.
+    t["earnings_universum"] = earnings_universum
+    t["wochenfokus"] = wochen_themen.wochenfokus(t["kalender"], (earnings_universum or {}).get("liste"))
     return {
         "erstellt": jetzt.replace(microsecond=0).isoformat(),
         "kw": kalenderwoche(d, jetzt),
@@ -570,8 +576,12 @@ def baue_dossier(d, vorwoche=None, jetzt=None, warn_tage=EARNINGS_WARN_TAGE_STAN
         "wochenbilanz": wochenbilanz(d.get("index_reihen"), _kursspeicher_lauf(d)),
         "trichter": trichter(d),
         "system": systemstand(d),
-        "termine": termine(d, jetzt),
+        "termine": t,
         "schlagzeilen": schlagzeilen,
+        # Seit 2026-12-21: Rubriken aus dem frueheren Micksch-Kurier
+        "themen": themen,
+        "aufzug": aufzug,
+        "wetter": wetter,
         "im_gespraech": im_gespraech,
         "narrative": narrative,
         "kandidaten": kands,
@@ -679,7 +689,7 @@ def main():
         except (OSError, ValueError):
             print(f"Wochen-Dossier: Vorwoche {a.vorwoche} nicht lesbar - ohne Vergleich.")
 
-    news = gespraech = narr = None
+    news = gespraech = narr = themen = aufzug = wetter = earn_uni = None
     if not a.ohne_netz:
         import im_gespraech
         import narrative
@@ -688,8 +698,15 @@ def main():
         alle_titel = news.pop("alle_titel", [])
         gespraech = im_gespraech.sammle(d)
         narr = narrative.sammle(alle_titel, datetime.now(timezone.utc))
+        themen = wochen_themen.themen()
+        themen_titel = themen.pop("alle_titel", [])
+        aufzug = wochen_themen.aufzug(alle_titel, themen_titel)
+        wetter = wochen_themen.wetter()
+        von, bis = handelswoche(d, datetime.now(timezone.utc))
+        earn_uni = wochen_themen.earnings_woche(von, bis, d.get("universum"))
     dossier = baue_dossier(d, vorwoche, warn_tage=earnings_warn_tage(), schlagzeilen=news,
-                           im_gespraech=gespraech, narrative=narr)
+                           im_gespraech=gespraech, narrative=narr, themen=themen, aufzug=aufzug,
+                           wetter=wetter, earnings_universum=earn_uni)
     if a.berichtigung:
         dossier["berichtigung"] = fremdtext_kurz(a.berichtigung)
     if vorwoche and vorwoche.get("kw") == dossier["kw"]:

@@ -196,6 +196,13 @@
   table.gespraech small.plus{color:var(--ok)} table.gespraech small.minus{color:var(--bad)}
   .gespraech-bloecke{display:grid;grid-template-columns:1fr;gap:16px}
   .sektoren{display:grid;grid-template-columns:1fr;gap:12px}
+  .fokus{margin:4px 0 8px;padding:9px 11px;border-radius:9px;border-left:3px solid var(--primary);background:var(--primary-bg);font-size:13.5px}
+  .wetter{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;text-align:center}
+  .wetter div{border:1px solid var(--line2);border-radius:9px;padding:6px 2px;font-size:12px}
+  .wetter b{display:block;font-size:12px}
+  .wetter .sym{font-size:20px;line-height:1.3}
+  .wetter small{display:block;color:var(--muted2);font-size:11px}
+  @media (max-width:520px){ .wetter{grid-template-columns:repeat(4,minmax(0,1fr))} }
   /* Druck/PDF (wochenend-mail.yml): ohne Kopfleiste und Inhaltsleiste, Karten nicht zerreissen */
   /* Setup-Analyse-Knopf hinter jedem Kuerzel (seit 2026-12-12), Optik wie 🔍 auf der Startseite */
   .tkb{white-space:nowrap}
@@ -524,6 +531,8 @@ function inhaltHtml(d){
   const teile = [['bilanz', 'Wochenbilanz', (d.wochenbilanz || []).length], ['markt', 'Marktlage', 1],
     ['termine', 'Termine', d.termine], ['gespraech', 'Im Gespräch', ((d.im_gespraech || {}).diskutiert || []).length + ((d.im_gespraech || {}).gelesen || []).length],
     ['nachrichten', 'Nachrichten', Object.keys((d.schlagzeilen || {}).themen || {}).length],
+    ['themen', 'Themen', Object.keys((d.themen || {}).themen || {}).length],
+    ['wetter', 'Wetter', ((d.wetter || {}).tage || []).length],
     ['sektoren', 'Sektoren', ((d.marktlage || {}).rotation || {}).themen?.length],
     ['trichter', 'Trichter', (d.trichter || []).length], ['top10', 'Top 10', (d.top10 || {}).liste?.length],
     ['kandidaten', 'Kandidaten', 1], ['system', 'System', 1]];
@@ -599,13 +608,14 @@ function termineHtml(d){
   const kal = t.kalender || [], ern = t.earnings || [];
   let h = '<section class="karte" id="termine"><div class="eyebrow">Termine der Woche</div>';
   if(t.kalender_hinweis) h += `<div class="warnbox">⚠️ ${esc(t.kalender_hinweis)}</div>`;
+  if(t.wochenfokus) h += `<div class="fokus"><b>Wochenfokus:</b> ${esc(t.wochenfokus)}</div>`;
   h += tage.map(tag => {
     const k = kal.filter(x => x.datum === tag), e = ern.filter(x => x.datum === tag);
     const d0 = new Date(tag + 'T12:00:00');
     const kopf = `<div class="wt">${d0.toLocaleDateString('de-DE', {weekday:'long'})}` +
       `<small>${d0.toLocaleDateString('de-DE', {day:'2-digit', month:'2-digit'})}</small></div>`;
     if(!k.length && !e.length) return `<div class="tag ruhig">${kopf}<div class="eintraege">keine festen Termine</div></div>`;
-    const zeilen = k.map(x => `<div class="termin${x.art === 'notenbank' || /CPI|Arbeitsmarkt/.test(x.titel) ? ' wichtig' : ''}">` +
+    const zeilen = k.map(x => `<div class="termin${x.art === 'notenbank' || /CPI|PCE|Arbeitsmarkt/.test(x.titel) ? ' wichtig' : ''}">` +
         `<time>${esc(x.zeit || '–')}</time><div>${esc(x.titel)} <small>${esc(x.region || '')}` +
         `${x.hinweis ? ' · ' + esc(x.hinweis) : ''}</small></div></div>`).join('') +
       (e.length ? `<div class="termin"><time>📊</time><div>Quartalszahlen: ` + e.map(x =>
@@ -620,6 +630,7 @@ function termineHtml(d){
   }).join('');
   h += '<div class="hinweis">Uhrzeiten in deutscher Zeit. Notenbank- und US-Konjunkturtermine aus der ' +
     `an den offiziellen Seiten geprüften Jahresliste (Stand ${esc(t.kalender_geprueft || '?')}); ` +
+    'Erstanträge als Regeltermin (donnerstags, vor US-Feiertagen mittwochs). ' +
     'Quartalszahlen aus den Signal-Hub-Daten, nicht jeder Termin ist vom Unternehmen bestätigt.' +
     (t.earnings_weitere ? ` ${esc(t.earnings_weitere)} weitere Berichte ohne Pivot-Setup sind nicht aufgeführt.` : '') + '</div>';
   if(quellen) h += `<div class="quelle"><span>Quellen:</span>${quellen}</div>`;
@@ -708,6 +719,45 @@ function nachrichtenHtml(d){
     '</section>';
 }
 
+// Seit 2026-12-21: Rubriken aus dem frueheren Micksch-Kurier (wochen_themen.py)
+function meldungsBlock(thema, liste){
+  const zeit = iso => { const x = new Date(iso); return isNaN(x) ? '' :
+    x.toLocaleString('de-DE', {weekday:'short', day:'2-digit', month:'2-digit'}); };
+  return `<div><b class="titel" style="display:block;font-size:11px;text-transform:uppercase;` +
+    `letter-spacing:.05em;color:var(--muted2);margin-bottom:2px;font-weight:700">${esc(thema)}</b>` +
+    (liste.length ? '<ul class="meldungen">' + liste.map(m => `<li><a href="${esc(m.link)}" target="_blank" rel="noopener noreferrer">${esc(m.titel)}` +
+      `<small>${esc(m.quelle)}${m.zeit ? ' · ' + zeit(m.zeit) : ''}</small></a></li>`).join('') + '</ul>'
+      : '<div class="hinweis">Diese Woche keine Schlagzeile.</div>') + '</div>';
+}
+function themenHtml(d){
+  const t = d.themen;
+  const alle = Object.entries((t || {}).themen || {}).filter(([k]) => k !== 'Lichtblicke');
+  if(!alle.length) return '';
+  const licht = ((t.themen || {}).Lichtblicke || []);
+  return '<section class="karte" id="themen"><div class="eyebrow">Aus Deutschland und der Welt</div><div class="sektoren">' +
+    alle.map(([k, l]) => meldungsBlock(k, l)).join('') + meldungsBlock('Aufzugsbranche', d.aufzug || []) +
+    '</div>' + (licht.length ? '<div style="margin-top:12px"><div class="sektoren">' +
+      meldungsBlock('🌤 Lichtblicke fürs Mindset', licht) + '</div></div>' : '') +
+    '<div class="fremd">Schlagzeilen fremder Redaktionen aus deren RSS-Feeds, nur Titel mit Link; keine eigene Einschätzung. ' +
+    'Politik bewusst aus mehreren Häusern (tagesschau, FAZ, WELT). Aufzugsbranche per Stichwort (Kone, Otis, Schindler, TK Elevator) ' +
+    'aus allen Schlagzeilen der Woche. Lichtblicke aus Quellen, die nur gute Nachrichten bringen.</div>' +
+    ((t.fehlgeschlagen || []).length ? `<div class="hinweis">Nicht erreichbar: ${t.fehlgeschlagen.map(esc).join(', ')}</div>` : '') +
+    '</section>';
+}
+function wetterHtml(d){
+  const w = d.wetter;
+  if(!w || !(w.tage || []).length) return '';
+  const z = x => typeof x === 'number' ? String(Math.round(x)) : '–';
+  return `<section class="karte" id="wetter"><div class="eyebrow">Wetter · ${esc(w.ort)}</div><div class="wetter">` +
+    w.tage.map(t => { const d0 = new Date(t.datum + 'T12:00:00');
+      return `<div><b>${d0.toLocaleDateString('de-DE', {weekday:'short'})}</b><small>${d0.toLocaleDateString('de-DE', {day:'2-digit', month:'2-digit'})}</small>` +
+        `<span class="sym" aria-hidden="true">${esc(t.symbol)}</span><small>${esc(t.wort)}</small>` +
+        `<span>${z(t.max)}° / ${z(t.min)}°</span><small>${typeof t.regen_pct === 'number' ? esc(t.regen_pct) + ' % · ' : ''}` +
+        `${typeof t.regen_mm === 'number' ? esc(String(t.regen_mm).replace('.', ',')) + ' mm' : ''}</small>` +
+        `<small>Wind ${z(t.wind_kmh)} km/h</small></div>`; }).join('') + '</div>' +
+    `<div class="quelle"><span>Quelle:</span><a href="${esc(w.quelle)}" target="_blank" rel="noopener noreferrer">${esc(w.lizenz || 'open-meteo.com')}</a></div></section>`;
+}
+
 const MARKT_NAMEN = {us:'USA', eu:'Europa', index:'Indizes'};
 function systemHtml(d){
   const s = d.system || {};
@@ -746,7 +796,7 @@ async function ladeDossier(){
 
   $('#inhalt').innerHTML = kopfHtml(d) + inhaltHtml(d) + bilanzHtml(d) + marktlageHtml(d) +
     '<section class="karte privat" id="privat" hidden></section>' +
-    termineHtml(d) + gespraechHtml(d) + nachrichtenHtml(d) + sektorenHtml(d) + trichterHtml(d) + top10Html(d) + vergleichHtml(d.vergleich) + kands + datenstandHtml(d);
+    termineHtml(d) + gespraechHtml(d) + nachrichtenHtml(d) + themenHtml(d) + sektorenHtml(d) + trichterHtml(d) + top10Html(d) + vergleichHtml(d.vergleich) + kands + wetterHtml(d) + datenstandHtml(d);
   $('#inhalt').hidden = false;
   // Sprungmarke (#termine usw.) erst nach dem Aufbau anfahren - vorher gibt es das Ziel noch nicht.
   if(location.hash){ const z = document.getElementById(location.hash.slice(1)); if(z) z.scrollIntoView(); }
@@ -842,6 +892,39 @@ async function pLexikon(G){
     return (JSON.parse(roh || '{}') || {}).lexikon || null;
   }catch(e){ return null; }
 }
+// Seit 2026-12-21 (Zusammenfuehrung mit der Wochen-Terminvorschau): Quartalszahlen
+// der eigenen Werte (Stufe-2-Watchlist, Fokusliste, Pläne, offene Positionen) -
+// Abgleich nur hier im Browser, die Ausgabe selbst kennt die Watchlist nicht.
+function pWatchlistTermine(d, stufe2, daten){
+  const t = d.termine || {};
+  const ern = ((t.earnings_universum || {}).liste || []).concat(t.earnings || []);
+  const herkunft = {};
+  const dazu = (tk, wo) => { if(tk){ (herkunft[tk] = herkunft[tk] || []).includes(wo) || herkunft[tk].push(wo); } };
+  (stufe2 || []).forEach(x => dazu(x, 'Watchlist'));
+  (daten.watchlist || []).forEach(w => dazu(w && w.ticker, 'Fokusliste'));
+  (daten.planned || []).forEach(p => dazu(p && p.ticker, 'Plan'));
+  (daten.trades || []).filter(x => x && x.status === 'Offen' && !x.partialExitOf).forEach(x => dazu(x.ticker, 'Position'));
+  const tks = Object.keys(herkunft);
+  if(!tks.length) return '';
+  const treffer = tks.map(tk => [tk, ern.find(e => e.ticker === tk)]);
+  const mit = treffer.filter(x => x[1]).sort((a, b) => a[1].datum.localeCompare(b[1].datum));
+  const ohne = treffer.filter(x => !x[1]).map(x => x[0]).sort();
+  const tag = s => new Date(s + 'T12:00:00').toLocaleDateString('de-DE', {weekday:'short', day:'2-digit', month:'2-digit'});
+  return '<h3>Meine Werte: Quartalszahlen der Woche</h3>' +
+    (mit.length ? mit.map(([tk, e]) => `<div class="zeile"><div class="kopfz">${tkKnopf(tk, e.name)}<span class="nm">${esc(e.name || '')} · ` +
+      `${esc(herkunft[tk].join(', '))}</span> <span class="chip gelb">Zahlen ${esc(tag(e.datum))}${e.zeit ? ', ' + esc(e.zeit) : ''}</span></div></div>`).join('')
+      : '<div class="hinweis">Keiner der eigenen Werte meldet in dieser Woche Zahlen.</div>') +
+    (ohne.length ? `<div class="hinweis">Ohne Termin in dieser Woche: ${ohne.map(esc).join(', ')}. ` +
+      'Quelle Nasdaq-Kalender (nur US-Werte aus dem Universum); europäische Werte und Termine außerhalb des Universums fehlen.</div>' : '') +
+    `<div class="hinweis">${mehr('../stufe2-monitor.html', 'Stufe-2-Check der Watchlist')}</div>`;
+}
+async function pStufe2(G, g){
+  try{
+    const j = JSON.parse(await G.dateiInhalt(g.files['privat-stufe2.daten.json']) || '{}');
+    const l = ((j.docs || {})['liste/aktuell'] || {}).d || {};
+    return Array.isArray(l.ticker) ? l.ticker : [];
+  }catch(e){ return []; }
+}
 async function ladePrivat(d){
   const host = document.getElementById('privat');
   const G = window.MtsGist;
@@ -849,7 +932,7 @@ async function ladePrivat(d){
   const kopf = '<div class="eyebrow">🔒 Mein Teil · nur auf diesem Gerät</div>';
   if(!G || !G.token()){
     host.classList.add('ohne-anmeldung');
-    host.innerHTML = kopf + '<div class="hinweis">Positionen, Fokusliste und Minervini-Zitate erscheinen hier, sobald auf diesem Gerät ' +
+    host.innerHTML = kopf + '<div class="hinweis">Positionen, Fokusliste, Quartalszahlen der Watchlist und Minervini-Zitate erscheinen hier, sobald auf diesem Gerät ' +
       'der Gist-Token hinterlegt ist (einmal im <a href="../privat.html?seite=trainingsplan">Trainingsplan</a> anmelden). ' +
       'Sie stehen nie in der öffentlichen Ausgabe oder im PDF.</div>';
     host.hidden = false;
@@ -861,7 +944,9 @@ async function ladePrivat(d){
     const [g, lex] = await Promise.all([G.lade(), pLexikon(G)]);
     let p = {}; try{ p = JSON.parse(await G.dateiInhalt(g.files[G.HAUPTDATEI]) || '{}'); }catch(e){}
     const daten = p.data || p;
-    host.innerHTML = kopf + pPositionen(d, daten.trades) + pFokus(d, daten.watchlist, daten.planned) + pZitate(d, lex) +
+    const stufe2 = await pStufe2(G, g);
+    host.innerHTML = kopf + pPositionen(d, daten.trades) + pFokus(d, daten.watchlist, daten.planned) +
+      pWatchlistTermine(d, stufe2, daten) + pZitate(d, lex) +
       `<div class="hinweis">Nur gelesen, nichts wird geändert. ${mehr('../heute.html', 'Zur Fokus-Ansicht Heute')}</div>`;
     const nav = document.querySelector('nav.inhalt');
     if(nav && !nav.querySelector('a[href="#privat"]')){
