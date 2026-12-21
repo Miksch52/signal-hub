@@ -134,10 +134,6 @@
   .aufmacher{font-family:Georgia,"Times New Roman",serif;font-size:clamp(20px,4.6vw,26px);font-weight:700;
              line-height:1.2;margin:2px 0 6px}
   .unterzeile{font-size:14px;color:var(--muted)}
-  nav.inhalt{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 13px}
-  nav.inhalt a{display:inline-flex;align-items:center;min-height:44px;padding:0 13px;border-radius:22px;
-               border:1px solid var(--line);background:var(--card);color:var(--txt);text-decoration:none;font-size:13px}
-  nav.inhalt a:hover{border-color:var(--primary);color:var(--primary)}
   .bilanz{display:grid;grid-template-columns:1fr;gap:10px}
   @media (min-width:640px){ .bilanz{grid-template-columns:repeat(3,1fr)} }
   .bilanz .idx{border:1px solid var(--line2);border-radius:11px;padding:11px 12px}
@@ -203,6 +199,31 @@
   .wetter .sym{font-size:20px;line-height:1.3}
   .wetter small{display:block;color:var(--muted2);font-size:11px}
   @media (max-width:520px){ .wetter{grid-template-columns:repeat(4,minmax(0,1fr))} }
+  /* Zeitungsaufbau (seit 2026-12-21): Deckblatt mit Inhaltsverzeichnis, dann
+     Buch 1 Boerse (alles fuer den Handel) und Buch 2 Themen der Woche. Im PDF
+     steht das Deckblatt allein auf Seite 1, Buch 2 beginnt auf neuer Seite. */
+  .deckblatt{margin-bottom:6px}
+  main [id]{scroll-margin-top:72px}
+  .deckblatt .zeitung{border-bottom:3px double var(--line);padding-bottom:10px;margin-bottom:13px}
+  .anreisser{list-style:none;margin:6px 0 0;padding:0}
+  .anreisser li{padding:6px 0;border-top:1px solid var(--line2);font-size:14px;line-height:1.35}
+  .anreisser li:first-child{border-top:none}
+  .anreisser small{display:block;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted2)}
+  .toc{display:grid;grid-template-columns:1fr;gap:12px}
+  @media (min-width:640px){ .toc{grid-template-columns:1fr 1fr} }
+  .toc .buch b{display:block;font-family:Georgia,"Times New Roman",serif;font-size:17px;margin-bottom:2px}
+  .toc .buch b small{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:10.5px;
+                     font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted2);display:block}
+  .toc ol{list-style:none;margin:0;padding:0}
+  .toc li{border-top:1px solid var(--line2)}
+  .toc li:first-child{border-top:none}
+  .toc a{display:flex;align-items:center;min-height:44px;color:var(--txt);text-decoration:none;font-size:14px}
+  .toc a:hover{color:var(--primary)}
+  .buchkopf{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:22px 2px 12px;padding-bottom:6px;
+            border-bottom:3px double var(--line)}
+  .buchkopf small{font-size:10.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted2)}
+  .buchkopf b{font-family:Georgia,"Times New Roman",serif;font-size:clamp(22px,5vw,28px);line-height:1.1}
+  .buchkopf span{font-size:12.5px;color:var(--muted)}
   /* Druck/PDF (wochenend-mail.yml): ohne Kopfleiste und Inhaltsleiste, Karten nicht zerreissen */
   /* Setup-Analyse-Knopf hinter jedem Kuerzel (seit 2026-12-12), Optik wie 🔍 auf der Startseite */
   .tkb{white-space:nowrap}
@@ -238,7 +259,13 @@
              border:1px solid var(--line);color:var(--primary);font-weight:600;font-size:14px;text-decoration:none}
   @media print{
     header{position:static}
-    nav.inhalt,header a,.pdf-knopf{display:none}
+    header,.pdf-knopf{display:none}
+    .deckblatt{break-after:page}
+    .deckblatt .zeitung .titel{font-size:56px}
+    .toc a{min-height:0;padding:4px 0;font-size:13px}
+    .toc{grid-template-columns:1fr 1fr}
+    .buchkopf.zwei{break-before:page}
+    .buchkopf{break-after:avoid}
     .karte,section{break-inside:avoid}
     a{color:inherit;text-decoration:none}
   }
@@ -490,14 +517,26 @@ function kopfHtml(d){
     .map(b => `${esc(KURZ[b.name] || b.name)} ${pz(b.woche_pct)}`).join(' · ');
   const tag = (d.wochenbilanz || [])[0]?.datum || d.erstellt;
   const kw = String(d.kw || '').split('-KW');
-  return '<div class="zeitung"><div class="dachzeile">Maick Trading System</div>' +
+  return '<div class="deckblatt"><div class="zeitung"><div class="dachzeile">Maick Trading System</div>' +
     '<div class="titel">Wochenendausgabe</div>' +
     `<div class="datum">${kw.length === 2 ? `KW ${esc(kw[1])} · ` : ''}Schlusskurse vom ${datumLang(tag)}</div></div>` +
     `<section class="karte"><div class="eyebrow">Aufmacher</div><div class="aufmacher">${esc(aufmacher)}</div>` +
     (bilanz ? `<div class="unterzeile">Die Woche: ${bilanz}</div>` : '') +
     (pause.length && n ? `<div class="unterzeile">${n} Kandidat${n === 1 ? '' : 'en'} stehen trotzdem auf der Liste, zur Beobachtung.</div>` : '') +
     (d.berichtigung ? `<div class="warnbox"><b>Berichtigte Ausgabe:</b> ${esc(d.berichtigung)}</div>` : '') +
-    '</section>';
+    ((d.termine || {}).wochenfokus ? `<div class="fokus"><b>Wochenfokus:</b> ${esc(d.termine.wochenfokus)}</div>` : '') +
+    '</section>' + anreisserHtml(d) + inhaltHtml(d) + '</div>';
+}
+
+// Anreisser auf dem Deckblatt: je eine Schlagzeile aus dem Thementeil (nur Titel, wie im Buch 2)
+const ANREISSER = ['Politik Deutschland', 'Kiel und Schleswig-Holstein', 'Lichtblicke'];
+function anreisserHtml(d){
+  const th = (d.themen || {}).themen || {};
+  const z = ANREISSER.map(k => [k, (th[k] || [])[0]]).filter(([, m]) => m && m.titel);
+  if(!z.length) return '';
+  return '<section class="karte"><div class="eyebrow">Außerdem in dieser Ausgabe</div><ul class="anreisser">' +
+    z.map(([k, m]) => `<li><small>${esc(k === 'Lichtblicke' ? '🌤 Lichtblick' : k)}</small>${esc(m.titel)}</li>`).join('') +
+    '</ul></section>';
 }
 
 // ─── Top 10 (Paket C, seit 2026-12-12, src/top10.py) ──────────────────────
@@ -527,17 +566,37 @@ function top10Html(d){
     `<div style="margin-top:8px">${mehr('../index.html#topsetups', 'Harte Schnittmenge: Top-Setups auf der Startseite')}</div></section>`;
 }
 
+// Inhaltsverzeichnis in zwei Buechern. Nur Rubriken mit Inhalt; "Mein Teil"
+// haengt ladePrivat() erst nach erfolgreichem Laden in Buch 1 ein.
+function buecher(d){
+  const th = (d.themen || {}).themen || {};
+  return [
+    ['eins', 'Buch 1', 'Börse und Markt', [
+      ['bilanz', 'Wochenbilanz', (d.wochenbilanz || []).length], ['markt', 'Marktlage', 1],
+      ['termine', 'Termine der Woche', d.termine],
+      ['gespraech', 'Im Gespräch', ((d.im_gespraech || {}).diskutiert || []).length + ((d.im_gespraech || {}).gelesen || []).length],
+      ['nachrichten', 'Schlagzeilen der Börsenwoche', Object.keys((d.schlagzeilen || {}).themen || {}).length],
+      ['sektoren', 'Sektoren und Rotation', ((d.marktlage || {}).rotation || {}).themen?.length],
+      ['trichter', 'Der Trichter', (d.trichter || []).length], ['top10', 'Top 10 nach Minervini', (d.top10 || {}).liste?.length],
+      ['kandidaten', 'Kandidaten', 1], ['system', 'System-Stand', 1]]],
+    ['zwei', 'Buch 2', 'Themen der Woche', [
+      ['themen', 'Aus Deutschland und der Welt', Object.keys(th).filter(k => k !== 'Lichtblicke').length],
+      ['aufzug', 'Aufzugsbranche', Object.keys(th).length],
+      ['lichtblicke', 'Lichtblicke fürs Mindset', (th.Lichtblicke || []).length],
+      ['wetter', 'Wetter', ((d.wetter || {}).tage || []).length]]]];
+}
 function inhaltHtml(d){
-  const teile = [['bilanz', 'Wochenbilanz', (d.wochenbilanz || []).length], ['markt', 'Marktlage', 1],
-    ['termine', 'Termine', d.termine], ['gespraech', 'Im Gespräch', ((d.im_gespraech || {}).diskutiert || []).length + ((d.im_gespraech || {}).gelesen || []).length],
-    ['nachrichten', 'Nachrichten', Object.keys((d.schlagzeilen || {}).themen || {}).length],
-    ['themen', 'Themen', Object.keys((d.themen || {}).themen || {}).length],
-    ['wetter', 'Wetter', ((d.wetter || {}).tage || []).length],
-    ['sektoren', 'Sektoren', ((d.marktlage || {}).rotation || {}).themen?.length],
-    ['trichter', 'Trichter', (d.trichter || []).length], ['top10', 'Top 10', (d.top10 || {}).liste?.length],
-    ['kandidaten', 'Kandidaten', 1], ['system', 'System', 1]];
-  return '<nav class="inhalt" aria-label="Inhalt">' + teile.filter(t => t[2])
-    .map(([id, name]) => `<a href="#${id}">${name}</a>`).join('') + '</nav>';
+  return '<nav class="karte" aria-label="Inhalt"><div class="eyebrow">Inhalt</div><div class="toc">' +
+    buecher(d).map(([id, nr, name, teile]) => {
+      const z = teile.filter(t => t[2]);
+      return z.length ? `<div class="buch" data-buch="${id}"><b><small>${nr}</small>${name}</b><ol>` +
+        z.map(([a, n]) => `<li><a href="#${a}">${n}</a></li>`).join('') + '</ol></div>' : '';
+    }).join('') + '</div></nav>';
+}
+function buchkopfHtml(d, id){
+  const b = buecher(d).find(x => x[0] === id);
+  const zeile = {eins:'Was für den Handel zählt', zwei:'Nachrichten, Lichtblicke und Wetter'}[id];
+  return `<div class="buchkopf ${id}" id="buch-${id}"><small>${b[1]}</small><b>${b[2]}</b><span>${zeile}</span></div>`;
 }
 
 function kurve(werte){
@@ -735,8 +794,8 @@ function themenHtml(d){
   if(!alle.length) return '';
   const licht = ((t.themen || {}).Lichtblicke || []);
   return '<section class="karte" id="themen"><div class="eyebrow">Aus Deutschland und der Welt</div><div class="sektoren">' +
-    alle.map(([k, l]) => meldungsBlock(k, l)).join('') + meldungsBlock('Aufzugsbranche', d.aufzug || []) +
-    '</div>' + (licht.length ? '<div style="margin-top:12px"><div class="sektoren">' +
+    alle.map(([k, l]) => meldungsBlock(k, l)).join('') + '<div id="aufzug">' + meldungsBlock('Aufzugsbranche', d.aufzug || []) + '</div>' +
+    '</div>' + (licht.length ? '<div style="margin-top:12px" id="lichtblicke"><div class="sektoren">' +
       meldungsBlock('🌤 Lichtblicke fürs Mindset', licht) + '</div></div>' : '') +
     '<div class="fremd">Schlagzeilen fremder Redaktionen aus deren RSS-Feeds, nur Titel mit Link; keine eigene Einschätzung. ' +
     'Politik bewusst aus mehreren Häusern (tagesschau, FAZ, WELT). Aufzugsbranche per Stichwort (Kone, Otis, Schindler, TK Elevator) ' +
@@ -794,9 +853,13 @@ async function ladeDossier(){
     : '<section class="karte"><div class="eyebrow">Kandidaten</div><div class="hinweis">Diese Woche hat keine Aktie die ' +
       'Top-Setup-Schwelle erreicht. Das ist ein Ergebnis, kein Fehler.</div></section>') + '</section>';
 
-  $('#inhalt').innerHTML = kopfHtml(d) + inhaltHtml(d) + bilanzHtml(d) + marktlageHtml(d) +
+  const buch2 = themenHtml(d) + wetterHtml(d);
+  $('#inhalt').innerHTML = kopfHtml(d) +
+    buchkopfHtml(d, 'eins') + bilanzHtml(d) + marktlageHtml(d) +
     '<section class="karte privat" id="privat" hidden></section>' +
-    termineHtml(d) + gespraechHtml(d) + nachrichtenHtml(d) + themenHtml(d) + sektorenHtml(d) + trichterHtml(d) + top10Html(d) + vergleichHtml(d.vergleich) + kands + wetterHtml(d) + datenstandHtml(d);
+    termineHtml(d) + gespraechHtml(d) + nachrichtenHtml(d) + sektorenHtml(d) + trichterHtml(d) + top10Html(d) +
+    vergleichHtml(d.vergleich) + kands + datenstandHtml(d) +
+    (buch2 ? buchkopfHtml(d, 'zwei') + buch2 : '');
   $('#inhalt').hidden = false;
   // Sprungmarke (#termine usw.) erst nach dem Aufbau anfahren - vorher gibt es das Ziel noch nicht.
   if(location.hash){ const z = document.getElementById(location.hash.slice(1)); if(z) z.scrollIntoView(); }
@@ -948,10 +1011,11 @@ async function ladePrivat(d){
     host.innerHTML = kopf + pPositionen(d, daten.trades) + pFokus(d, daten.watchlist, daten.planned) +
       pWatchlistTermine(d, stufe2, daten) + pZitate(d, lex) +
       `<div class="hinweis">Nur gelesen, nichts wird geändert. ${mehr('../heute.html', 'Zur Fokus-Ansicht Heute')}</div>`;
-    const nav = document.querySelector('nav.inhalt');
-    if(nav && !nav.querySelector('a[href="#privat"]')){
-      const a = document.createElement('a'); a.href = '#privat'; a.textContent = 'Mein Teil';
-      nav.insertBefore(a, nav.children[2] || null);
+    const ol = document.querySelector('.toc [data-buch="eins"] ol');
+    if(ol && !ol.querySelector('a[href="#privat"]')){
+      const li = document.createElement('li'), a = document.createElement('a');
+      a.href = '#privat'; a.textContent = '🔒 Mein Teil'; li.appendChild(a);
+      ol.insertBefore(li, ol.children[2] || null);
     }
   }catch(e){
     host.innerHTML = kopf + `<div class="hinweis">${e && e.status === 401 ? 'Der gespeicherte Gist-Token wird abgelehnt. Im Trainingsplan neu anmelden.'
