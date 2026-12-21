@@ -428,3 +428,12 @@ def test_tickerleiste_eigener_kursspeicher_markt():
     assert wd.KURSSPEICHER_LEISTE.endswith("leiste.json.gz")
     with open(os.path.join(os.path.dirname(__file__), "..", ".github", "workflows", "wochen-dossier.yml"), encoding="utf-8") as f:
         assert '--include "leiste.json.gz"' in f.read()
+
+
+def test_druck_kandidaten_ganze_karten():
+    """Im PDF darf die Kandidaten-Section umbrechen, jede Karte bleibt ganz
+    (sonst landete ein Kartenrest allein auf einer Seite, Probe-PDF 21.12.2026)."""
+    s = _seite()
+    druck = s[s.index("@media print{\n    header{position:static}"):]
+    assert "section#kandidaten{break-inside:auto}" in druck
+    assert ".kandidaten > .karte{break-inside:avoid" in druck and "a.detail{display:none}" in druck
