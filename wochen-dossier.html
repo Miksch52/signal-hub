@@ -208,6 +208,12 @@
   .leiste{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;margin:9px 0 0;padding:7px 0;
           border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:12.5px;font-variant-numeric:tabular-nums}
   .leiste span{white-space:nowrap}
+  /* KI-Leitartikel (seit 2026-12-21, src/leitartikel.py): als KI-Text gekennzeichnet */
+  .leitartikel h2{font-family:Georgia,"Times New Roman",serif;font-size:clamp(20px,4.4vw,25px);line-height:1.2;margin:2px 0 8px}
+  .leitartikel p{font-family:Georgia,"Times New Roman",serif;font-size:15.5px;line-height:1.55;margin:0}
+  .leitartikel sup{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:10.5px;margin-left:2px}
+  .leitartikel sup a{color:var(--muted);text-decoration:none;padding:0 2px}
+  .leitartikel sup a:hover{color:var(--primary)}
   .leiste b{font-weight:700;margin-right:4px}
   .leiste em{font-style:normal;color:var(--muted);margin-right:4px}
   .deckblatt .zeitung{border-bottom:3px double var(--line);padding-bottom:10px;margin-bottom:13px}
@@ -553,6 +559,19 @@ function leisteHtml(d){
     `<span><b>${esc(x.name)}</b><em>${esc(x.wert)}</em><span class="${vz(x.w)}">${esc(x.txt)}</span></span>`).join('') + '</div>';
 }
 
+// KI-Leitartikel: Saetze mit Quellenlinks, Kennzeichnung als KI-Text. Pruefung
+// (Zahlen nur aus den Eingaben, keine Empfehlung, Quelle Pflicht) in leitartikel.py.
+function leitartikelHtml(d){
+  const l = d.leitartikel;
+  if(!l || !(l.saetze || []).length) return '';
+  let n = 0;
+  const saetze = l.saetze.map(x => esc(x.text) + '<sup>' + (x.quellen || []).map(q =>
+    `<a href="${esc(q.link)}" target="_blank" rel="noopener noreferrer" title="${esc(q.titel)}">${++n}</a>`).join('') + '</sup>').join(' ');
+  return `<section class="karte leitartikel" id="leitartikel"><div class="eyebrow">✍️ Leitartikel</div><h2>${esc(l.titel)}</h2>` +
+    `<p>${saetze}</p><div class="fremd">KI-Text (${esc(l.modell || 'Gemini')}), geschrieben aus den Zahlen und Schlagzeilen dieser Ausgabe. ` +
+    'Die Ziffern führen zur Schlagzeile, auf die sich der Satz stützt. Einordnung, keine Anlageberatung; maßgeblich bleiben Marktampel und eigene Regeln.</div></section>';
+}
+
 // Anreisser auf dem Deckblatt: je eine Schlagzeile aus dem Thementeil (nur Titel, wie im Buch 2)
 const ANREISSER = ['Politik Deutschland', 'Kiel und Schleswig-Holstein', 'Lichtblicke'];
 function anreisserHtml(d){
@@ -597,7 +616,7 @@ function buecher(d){
   const th = (d.themen || {}).themen || {};
   return [
     ['eins', 'Buch 1', 'Börse und Markt', [
-      ['bilanz', 'Wochenbilanz', (d.wochenbilanz || []).length], ['markt', 'Marktlage', 1],
+      ['leitartikel', 'Leitartikel', d.leitartikel], ['bilanz', 'Wochenbilanz', (d.wochenbilanz || []).length], ['markt', 'Marktlage', 1],
       ['termine', 'Termine der Woche', d.termine],
       ['gespraech', 'Im Gespräch', ((d.im_gespraech || {}).diskutiert || []).length + ((d.im_gespraech || {}).gelesen || []).length],
       ['nachrichten', 'Schlagzeilen der Börsenwoche', Object.keys((d.schlagzeilen || {}).themen || {}).length],
@@ -607,7 +626,7 @@ function buecher(d){
     ['zwei', 'Buch 2', 'Themen der Woche', [
       ['themen', 'Aus Deutschland und der Welt', Object.keys(th).filter(k => k !== 'Lichtblicke').length],
       ['aufzug', 'Aufzugsbranche', Object.keys(th).length],
-      ['lichtblicke', 'Lichtblicke fürs Mindset', (th.Lichtblicke || []).length],
+      ['lichtblicke', 'Lichtblicke fürs Mindset', (th.Lichtblicke || []).length + (d.region_lichtblicke || []).length],
       ['wetter', 'Wetter', ((d.wetter || {}).tage || []).length]]]];
 }
 function inhaltHtml(d){
@@ -820,11 +839,12 @@ function themenHtml(d){
   const licht = ((t.themen || {}).Lichtblicke || []);
   return '<section class="karte" id="themen"><div class="eyebrow">Aus Deutschland und der Welt</div><div class="sektoren">' +
     alle.map(([k, l]) => meldungsBlock(k, l)).join('') + '<div id="aufzug">' + meldungsBlock('Aufzugsbranche', d.aufzug || []) + '</div>' +
-    '</div>' + (licht.length ? '<div style="margin-top:12px" id="lichtblicke"><div class="sektoren">' +
-      meldungsBlock('🌤 Lichtblicke fürs Mindset', licht) + '</div></div>' : '') +
+    '</div>' + (licht.length || (d.region_lichtblicke || []).length ? '<div style="margin-top:12px" id="lichtblicke"><div class="sektoren">' +
+      (licht.length ? meldungsBlock('🌤 Lichtblicke fürs Mindset', licht) : '') +
+      ((d.region_lichtblicke || []).length ? meldungsBlock('🌤 Lichtblicke aus der Region', d.region_lichtblicke) : '') + '</div></div>' : '') +
     '<div class="fremd">Schlagzeilen fremder Redaktionen aus deren RSS-Feeds, nur Titel mit Link; keine eigene Einschätzung. ' +
     'Politik bewusst aus mehreren Häusern (tagesschau, FAZ, WELT). Aufzugsbranche per Stichwort (Kone, Otis, Schindler, TK Elevator) ' +
-    'aus allen Schlagzeilen der Woche. Lichtblicke aus Quellen, die nur gute Nachrichten bringen.</div>' +
+    'aus allen Schlagzeilen der Woche. Lichtblicke aus Quellen, die nur gute Nachrichten bringen; die aus der Region wählt eine KI aus den Kieler Meldungen aus (Originaltitel, kein KI-Text).</div>' +
     ((t.fehlgeschlagen || []).length ? `<div class="hinweis">Nicht erreichbar: ${t.fehlgeschlagen.map(esc).join(', ')}</div>` : '') +
     '</section>';
 }
@@ -880,7 +900,7 @@ async function ladeDossier(){
 
   const buch2 = themenHtml(d) + wetterHtml(d);
   $('#inhalt').innerHTML = kopfHtml(d) +
-    buchkopfHtml(d, 'eins') + bilanzHtml(d) + marktlageHtml(d) +
+    buchkopfHtml(d, 'eins') + leitartikelHtml(d) + bilanzHtml(d) + marktlageHtml(d) +
     '<section class="karte privat" id="privat" hidden></section>' +
     termineHtml(d) + gespraechHtml(d) + nachrichtenHtml(d) + sektorenHtml(d) + trichterHtml(d) + top10Html(d) +
     vergleichHtml(d.vergleich) + kands + datenstandHtml(d) +
