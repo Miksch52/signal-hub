@@ -188,6 +188,9 @@ jobs:
         env:
           SIGNALHUB_CONFIG_JSON: ${{ secrets.SIGNALHUB_CONFIG_JSON }}
           BERICHTIGUNG: ${{ inputs.berichtigung }}
+          # KI-Leitartikel (seit 2026-12-21, src/leitartikel.py): ein Gemini-Aufruf
+          # je Ausgabe. Ohne Secret entfaellt nur der Leitartikel.
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           # ntfy-Ziel aus derselben config.json wie alle anderen Push-Quellen
           # (gleiches Muster wie der Forward-Test-Waechter im deploy-Job).

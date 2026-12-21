@@ -1,0 +1,33 @@
+name: Leitartikel-Probe
+# Nur von Hand (seit 2026-12-21): erzeugt den KI-Leitartikel aus der AKTUELLEN
+# Wochenendausgabe auf Pages und zeigt ihn im Protokoll. Schreibt nichts,
+# keine Mail, kein Push, kein R2, kein Deploy. Zum Pruefen von Aufgabe,
+# Modell und Prueflogik von src/leitartikel.py, ohne eine Ausgabe anzufassen.
+# Der Text stammt nur aus oeffentlichen Daten der Ausgabe.
+on:
+  workflow_dispatch:
+    inputs:
+      modell:
+        description: 'Gemini-Modell (leer = Standard aus leitartikel.py)'
+        type: string
+        default: ''
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: src
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Leitartikel aus der aktuellen Ausgabe
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODELL: ${{ inputs.modell }}
+        run: |
+          curl -fsSL --retry 3 -o dossier.json "https://mts-hub.pages.dev/Signal-Hub/data/wochen_dossier.json"
+          python3 src/leitartikel.py --probe dossier.json

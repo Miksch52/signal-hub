@@ -47,6 +47,7 @@ from zoneinfo import ZoneInfo
 
 import termin_kalender
 import wochen_themen
+import leitartikel
 
 HIER = os.path.dirname(os.path.abspath(__file__))       # .../Signal-Hub/src
 PROJEKT = os.path.dirname(HIER)                           # .../Signal-Hub
@@ -621,6 +622,8 @@ def baue_dossier(d, vorwoche=None, jetzt=None, warn_tage=EARNINGS_WARN_TAGE_STAN
         "themen": themen,
         "aufzug": aufzug,
         "wetter": wetter,
+        "leitartikel": None,          # setzt main() nach dem Aufbau (leitartikel.py)
+        "region_lichtblicke": [],
         "im_gespraech": im_gespraech,
         "narrative": narrative,
         "kandidaten": kands,
@@ -729,6 +732,7 @@ def main():
             print(f"Wochen-Dossier: Vorwoche {a.vorwoche} nicht lesbar - ohne Vergleich.")
 
     news = gespraech = narr = themen = aufzug = wetter = earn_uni = None
+    themen_titel = []
     if not a.ohne_netz:
         import im_gespraech
         import narrative
@@ -748,6 +752,13 @@ def main():
                            wetter=wetter, earnings_universum=earn_uni)
     if a.berichtigung:
         dossier["berichtigung"] = fremdtext_kurz(a.berichtigung)
+    if not a.ohne_netz:
+        # Seit 2026-12-21: KI-Leitartikel + regionale Lichtblicke (leitartikel.py),
+        # zuletzt, weil er die fertige oeffentliche Ausgabe liest. Fehlt der
+        # Schluessel oder scheitert der Abruf, entfallen nur diese beiden Teile.
+        ka = leitartikel.erstelle(dossier, themen_titel)
+        dossier["leitartikel"] = ka["leitartikel"]
+        dossier["region_lichtblicke"] = ka["region_lichtblicke"]
     if vorwoche and vorwoche.get("kw") == dossier["kw"]:
         # Zweiter Lauf in derselben KW: Vergleich gegen sich selbst waere leer
         dossier["vergleich"] = vorwoche.get("vergleich")
