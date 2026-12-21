@@ -393,3 +393,38 @@ def test_zeitungsaufbau_deckblatt_und_zwei_buecher():
     import re
     for ziel in set(re.findall(r"\['([a-z0-9]+)', '[^']+', ", s[s.index("function buecher(d)"):s.index("function inhaltHtml(d)")])) - {"eins", "zwei"}:
         assert f'id="{ziel}"' in s, ziel
+
+
+# ---------------------------------------------------------------- Ticker-Leiste (seit 2026-12-21)
+
+def test_tickerleiste_woche_und_rendite_in_prozentpunkten():
+    tage = ["2026-12-10", "2026-12-11", "2026-12-14", "2026-12-18"]
+    reihen = {"werte": {"^DJI": _reihe(tage, [100.0, 100.0, 101.0, 102.0]),
+                        "^TNX": _reihe(tage, [4.10, 4.20, 4.25, 4.30])}}
+    l = {x["symbol"]: x for x in wd.tickerleiste(reihen)}
+    assert set(l) == {"^DJI", "^TNX"}                      # fehlende Werte entfallen still
+    assert l["^DJI"]["woche_pct"] == 2.0 and l["^DJI"]["datum"] == "2026-12-18"
+    assert l["^TNX"]["woche_pp"] == 0.1 and "woche_pct" not in l["^TNX"]
+
+
+def test_tickerleiste_laesst_offenen_tagesbar_weg():
+    """Sa-Lauf: der Montagsbar (laufender Handel) zaehlt nicht als Schluss."""
+    tage = ["2026-12-11", "2026-12-18", "2026-12-21"]
+    reihen = {"werte": {"^GDAXI": _reihe(tage, [100.0, 105.0, 90.0])}}
+    lauf = datetime(2026, 12, 19, 6, 40, tzinfo=timezone.utc)
+    l = wd.tickerleiste(reihen, lauf)
+    assert l[0]["datum"] == "2026-12-18" and l[0]["woche_pct"] == 5.0
+    # nach dem Xetra-Schluss am Montag zaehlt der Bar
+    l = wd.tickerleiste(reihen, datetime(2026, 12, 21, 18, 0, tzinfo=timezone.utc))
+    assert l[0]["datum"] == "2026-12-21" and l[0]["woche_pct"] == round((90 / 105 - 1) * 100, 2)
+
+
+def test_tickerleiste_eigener_kursspeicher_markt():
+    """Leiste in eigener Datei: ein Ausfall dort darf index.json.gz nie blockieren."""
+    import kursspeicher as ks
+    assert "leiste" in ks.MAERKTE and not set(ks.LEISTE) & set(ks.INDIZES)
+    assert [s for s, _, _ in wd.LEISTE] == ks.LEISTE
+    assert all(s in wd.SCHLUSS_UTC for s in ks.LEISTE)
+    assert wd.KURSSPEICHER_LEISTE.endswith("leiste.json.gz")
+    with open(os.path.join(os.path.dirname(__file__), "..", ".github", "workflows", "wochen-dossier.yml"), encoding="utf-8") as f:
+        assert '--include "leiste.json.gz"' in f.read()

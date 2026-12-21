@@ -79,6 +79,13 @@ EINGABEN = {
 # Dividenden). Fehlt der Speicher, entfaellt nur diese Rubrik.
 KURSSPEICHER_INDEX = "kursspeicher/index.json.gz"
 KURSSPEICHER_STATUS = "kursspeicher/status.json"
+# Ticker-Leiste (seit 2026-12-21): eigene Datei im Kursspeicher, reine Anzeige.
+KURSSPEICHER_LEISTE = "kursspeicher/leiste.json.gz"
+# (Symbol, Name, Art): "punkte" = Index/Preis mit Wochenaenderung in %,
+# "rendite" = Wert ist schon ein Prozentsatz, Aenderung in Prozentpunkten.
+LEISTE = [("^DJI", "Dow Jones", "punkte"), ("^RUT", "Russell 2000", "punkte"),
+          ("^GDAXI", "DAX", "punkte"), ("^TNX", "US-Rendite 10 J.", "rendite"),
+          ("CL=F", "Öl (WTI)", "punkte")]
 INDEX_NAMEN = {"^GSPC": "S&P 500", "^IXIC": "Nasdaq Composite", "^STOXX": "STOXX Europe 600"}
 VERLAUF_BARS = 65          # ca. 3 Monate fuer die Mini-Kurve
 HOCH_BARS = 252            # 52 Wochen
@@ -89,7 +96,8 @@ BERLIN = ZoneInfo("Europe/Berlin")
 # entstand Sa 00:55 aus einem Kursspeicher-Stand von Fr 19:12 Berlin - die
 # US-Indizes standen mitten im Handel. 21:30 UTC liegt nach dem US-Schluss
 # (Winter 21:00, Sommer 20:00 UTC), 16:45 UTC nach dem STOXX-Schluss.
-SCHLUSS_UTC = {"^GSPC": (21, 30), "^IXIC": (21, 30), "^STOXX": (16, 45)}
+SCHLUSS_UTC = {"^GSPC": (21, 30), "^IXIC": (21, 30), "^STOXX": (16, 45),
+               "^DJI": (21, 30), "^RUT": (21, 30), "^GDAXI": (16, 45), "^TNX": (21, 30), "CL=F": (22, 15)}
 US_SCHLUSS_UTC = (21, 30)
 
 TT_NAMEN = {
@@ -122,6 +130,7 @@ def lade_alle(basis):
     d = {k: lade(basis, rel) for k, rel in EINGABEN.items()}
     d["index_reihen"] = lade_gz(basis, KURSSPEICHER_INDEX)
     d["kursspeicher_status"] = lade(basis, KURSSPEICHER_STATUS)
+    d["leiste_reihen"] = lade_gz(basis, KURSSPEICHER_LEISTE)
     return d
 
 
@@ -415,6 +424,35 @@ def wochenbilanz(index_reihen, lauf=None):
     return aus
 
 
+def tickerleiste(reihen, lauf=None):
+    """Ticker-Leiste: je Wert letzter Schluss und Aenderung zur Vorwoche.
+    Gleiche Regeln wie wochenbilanz (nur abgeschlossene Bars, Vorwoche =
+    letzter Schluss der KW davor). Rendite: Aenderung in Prozentpunkten."""
+    werte = (reihen or {}).get("werte") or {}
+    aus = []
+    for sym, name, art in LEISTE:
+        r = werte.get(sym) or {}
+        tage, schluss = r.get("d") or [], r.get("c") or []
+        if not tage or len(tage) != len(schluss):
+            continue
+        if not _nach_schluss(tage[-1], lauf, SCHLUSS_UTC.get(sym, US_SCHLUSS_UTC)):
+            tage, schluss = tage[:-1], schluss[:-1]
+            if not tage:
+                continue
+        letzte_kw = _kw_von(tage[-1])
+        vor = [i for i, t in enumerate(tage) if _kw_von(t) < letzte_kw]
+        if not isinstance(schluss[-1], (int, float)):
+            continue
+        alt = schluss[vor[-1]] if vor and isinstance(schluss[vor[-1]], (int, float)) else None
+        e = {"symbol": sym, "name": name, "art": art, "datum": tage[-1], "schluss": schluss[-1]}
+        if art == "rendite":
+            e["woche_pp"] = round(schluss[-1] - alt, 3) if alt is not None else None
+        else:
+            e["woche_pct"] = _pct(schluss[-1], alt) if alt is not None else None
+        aus.append(e)
+    return aus
+
+
 def _je_markt(treffer):
     z = {}
     for t in treffer or []:
@@ -574,6 +612,7 @@ def baue_dossier(d, vorwoche=None, jetzt=None, warn_tage=EARNINGS_WARN_TAGE_STAN
         "hinweis": "Faktenlage aus den MTS-Engines, keine Kauf- oder Verkaufsempfehlung.",
         "marktlage": marktlage(d),
         "wochenbilanz": wochenbilanz(d.get("index_reihen"), _kursspeicher_lauf(d)),
+        "tickerleiste": tickerleiste(d.get("leiste_reihen"), _kursspeicher_lauf(d)),
         "trichter": trichter(d),
         "system": systemstand(d),
         "termine": t,
