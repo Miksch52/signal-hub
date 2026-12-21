@@ -566,7 +566,9 @@ function leitartikelHtml(d){
   if(!l || !(l.saetze || []).length) return '';
   let n = 0;
   const saetze = l.saetze.map(x => esc(x.text) + '<sup>' + (x.quellen || []).map(q =>
-    `<a href="${esc(q.link)}" target="_blank" rel="noopener noreferrer" title="${esc(q.titel)}">${++n}</a>`).join('') + '</sup>').join(' ');
+    String(q.link || '').startsWith('#')
+      ? `<a href="${esc(q.link)}" title="${esc(q.titel)}">${++n}</a>`
+      : `<a href="${esc(q.link)}" target="_blank" rel="noopener noreferrer" title="${esc(q.titel)}">${++n}</a>`).join('') + '</sup>').join(' ');
   return `<section class="karte leitartikel" id="leitartikel"><div class="eyebrow">✍️ Leitartikel</div><h2>${esc(l.titel)}</h2>` +
     `<p>${saetze}</p><div class="fremd">KI-Text (${esc(l.modell || 'Gemini')}), geschrieben aus den Zahlen und Schlagzeilen dieser Ausgabe. ` +
     'Die Ziffern führen zur Schlagzeile, auf die sich der Satz stützt. Einordnung, keine Anlageberatung; maßgeblich bleiben Marktampel und eigene Regeln.</div></section>';
