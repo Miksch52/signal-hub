@@ -39,6 +39,9 @@ MAX_LICHTBLICKE = 3
 LAENGE_TITEL = 90
 LAENGE_SATZ = 320
 WARTEN_UEBERLASTET = (20, 60)
+# Gemini denkt vor der Antwort: 120 s reichten im ersten Probelauf (21.12.2026)
+# nicht. Wie magazin_ki.py 300 s, eine Zeitueberschreitung wird einmal wiederholt.
+ZEITLIMIT = 300
 REGION_THEMA = "Kiel und Schleswig-Holstein"
 
 AUFGABE = """Du schreibst den Leitartikel einer deutschen Börsen-Wochenendzeitung.
@@ -206,12 +209,12 @@ def frage_gemini(text, schluessel, modell):
         "systemInstruction": {"parts": [{"text": AUFGABE}]},
         "contents": [{"role": "user", "parts": [{"text": text}]}],
         "generationConfig": {"responseMimeType": "application/json",
-                             "responseJsonSchema": SCHEMA, "maxOutputTokens": 4000, "temperature": 0.3},
+                             "responseJsonSchema": SCHEMA, "maxOutputTokens": 16000, "temperature": 0.3},
     }
     anfrage = urllib.request.Request(
         URL.format(modell), data=json.dumps(koerper).encode(),
         headers={"Content-Type": "application/json", "x-goog-api-key": schluessel})
-    with urllib.request.urlopen(anfrage, timeout=120) as antwort:
+    with urllib.request.urlopen(anfrage, timeout=ZEITLIMIT) as antwort:
         daten = json.load(antwort)
     teile = daten["candidates"][0]["content"]["parts"]
     return json.loads("".join(t.get("text", "") for t in teile))
@@ -243,6 +246,11 @@ def erstelle(dossier, region_titel=None, schluessel=None, modell=None, frage=Non
                 print(f"Leitartikel: HTTP {e.code} - entfaellt.")
                 return leer
             warte(pause)
+        except (TimeoutError, OSError) as e:
+            if pause is None or pause == WARTEN_UEBERLASTET[-1]:
+                print(f"Leitartikel: Abruf fehlgeschlagen ({type(e).__name__}) - entfaellt.")
+                return leer
+            print(f"Leitartikel: {type(e).__name__}, neuer Versuch.")
         except Exception as e:
             print(f"Leitartikel: Abruf fehlgeschlagen ({type(e).__name__}) - entfaellt.")
             return leer
