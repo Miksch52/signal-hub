@@ -44,8 +44,8 @@ def test_jede_ausgabe_nur_einmal(tmp_path):
     (tmp_path / "aktien-magazin-2026-12-14.pdf").write_bytes(b"x")
     (tmp_path / "aktien-magazin-2026-01-05.pdf").write_bytes(b"x")   # außerhalb des Fensters
     frage = lambda t: ({"werte": [eintrag()]}, {})
-    assert lauf(tmp_path, frage) == (1, 0)
-    assert lauf(tmp_path, frage) == (0, 0)
+    assert lauf(tmp_path, frage) == (1, 0, 0)
+    assert lauf(tmp_path, frage) == (0, 0, 0)
 
 
 def test_zugangsfehler_verbraucht_keinen_versuch(tmp_path):
@@ -54,7 +54,7 @@ def test_zugangsfehler_verbraucht_keinen_versuch(tmp_path):
     def gesperrt(t):
         raise urllib.error.HTTPError("u", 429, "voll", {}, None)
 
-    assert lauf(tmp_path, gesperrt) == (0, 1)
+    assert lauf(tmp_path, gesperrt) == (0, 1, 0)
     assert json.loads((tmp_path / "index.json").read_text())["ausgaben"] == {}
 
 
@@ -106,3 +106,44 @@ def test_fehlerlog_nennt_nur_das_kontingent():
     koerper = b'{"error":{"message":"geheim","details":[{"violations":[{"quotaId":"RequestsPerDay-FreeTier"}]}]}}'
     e = urllib.error.HTTPError("u", 429, "voll", {}, io.BytesIO(koerper))
     assert KI.kontingent(e) == "RequestsPerDay-FreeTier"
+
+
+def test_zeitueberschreitung_wird_wiederholt():
+    rufe = []
+
+    def frage(t):
+        rufe.append(t)
+        if len(rufe) < 2:
+            raise TimeoutError("timed out")
+        return "ok"
+
+    assert KI.mit_wiederholung(frage, "x", warte=lambda s: None) == "ok"
+    assert KI.voruebergehend(urllib.error.URLError(TimeoutError()))
+    assert not KI.voruebergehend(ValueError("kaputt"))
+
+
+def test_anhaltende_ueberlastung_verbraucht_keinen_versuch(tmp_path):
+    (tmp_path / "aktien-magazin-2026-12-14.pdf").write_bytes(b"x")
+    (tmp_path / "aktien-magazin-2026-12-15.pdf").write_bytes(b"x")
+    rufe = []
+
+    def ueberlastet(t):
+        rufe.append(t)
+        raise TimeoutError("timed out")
+
+    erg = KI.lauf(str(tmp_path), str(tmp_path / "index.json"), ueberlastet,
+                  heute=date(2026, 12, 19), seiten=lambda p: SEITEN, warte=lambda s: None)
+    assert erg == (0, 0, 1)
+    assert len(rufe) == len(KI.WARTEN_UEBERLASTET) + 1     # zweite Ausgabe nicht angefragt
+    assert json.loads((tmp_path / "index.json").read_text())["ausgaben"] == {}
+
+
+def test_lesefehler_zaehlt_weiter_als_versuch(tmp_path):
+    (tmp_path / "aktien-magazin-2026-12-14.pdf").write_bytes(b"x")
+
+    def kaputt(t):
+        raise ValueError("kein JSON")
+
+    assert lauf(tmp_path, kaputt) == (0, 1, 0)
+    a = json.loads((tmp_path / "index.json").read_text())["ausgaben"]
+    assert a["aktien-magazin-2026-12-14.pdf"]["versuche"] == 1
