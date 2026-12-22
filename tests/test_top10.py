@@ -176,3 +176,13 @@ def test_score_ohne_ampel_ohne_faktor_bleibt_gleich():
     assert top10.score_ohne_ampel({"score": 70}) == 70
     assert top10.score_ohne_ampel({"score": 70, "marktampel": {"ampel": "gruen", "faktor": 1.0}}) == 70
     assert top10.score_ohne_ampel({"score": None, "marktampel": {"faktor": 0.8}}) is None
+
+
+def test_warnung_bei_sehr_engem_stop_ab_einstieg():
+    a, b, c = piv("A", stop=0.3), piv("B", status="BREAKOUT", stop=1.9), piv("C", stop=1.0)
+    a.update(pivot=46.71, stop=46.53)
+    c.update(pivot=100, stop=98)          # ab Kurs 1 %, ab Einstieg genau 2 %: keine Warnung
+    w = {x["ticker"]: x["warnungen"] for x in lauf([sig(t) for t in "ABC"], [a, b, c])["liste"]}
+    assert w["A"] == ["Stop sehr eng (0,4 %), CRV nicht aussagekräftig"]
+    assert w["B"] == ["Stop sehr eng (1,9 %), CRV nicht aussagekräftig"]
+    assert w["C"] == []
