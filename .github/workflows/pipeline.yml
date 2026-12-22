@@ -108,6 +108,17 @@ jobs:
 
   signal-hub:
     needs: tests
+    # Geplante Laeufe stehen an (seit 2026-12-22): startete der GitHub-Fallback,
+    # waehrend der Worker-Lauf noch rechnete, stand der Slot in state.json noch
+    # als offen - vom 1. bis 22.12. liefen so 22 Slots doppelt, samt zweitem
+    # Deploy im privaten Hauptrepo. Jetzt wartet der zweite Lauf, liest danach
+    # den gesicherten Zustand und endet ohne Daten. Nur dieser Job, weil er
+    # state.json liest UND sichert. Manuelle Laeufe (Cloud-Button) bekommen eine
+    # eigene Gruppe: GitHub behaelt je Gruppe nur EINEN wartenden Lauf und
+    # wuerde den Button-Lauf sonst fuer einen Fallback abbrechen.
+    concurrency:
+      group: ${{ (github.event_name == 'schedule' || inputs.geplant) && 'signal-hub-geplant' || format('signal-hub-manuell-{0}', github.run_id) }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     # Ob dieser Lauf neue Daten erzeugt hat (seit 2026-10-23). Steuert, ob der
     # deploy-Job am Ende den Deploy im privaten Hauptrepo anstoesst - siehe
