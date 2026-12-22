@@ -40,6 +40,9 @@ from datetime import date, datetime, timedelta, timezone
 import schlagzeilen
 import termin_kalender
 
+KN = "https://www.kn-online.de/arc/outboundfeeds/rss/category/"
+WIRTSCHAFT_NORD = "Wirtschaft im Norden"
+REGION = ("Kreis Plön", "Kiel und Schleswig-Holstein")
 FEEDS = [
     # (Thema, Quelle, URL) - Politik bewusst ueber das Spektrum gestreut
     ("Politik Deutschland", "tagesschau", "https://www.tagesschau.de/inland/index~rss2.xml"),
@@ -52,16 +55,39 @@ FEEDS = [
     ("Tech und KI", "t3n", "https://t3n.de/rss.xml"),
     ("Immobilien", "Handelsblatt", "https://www.handelsblatt.com/contentexport/feed/immobilien"),
     ("Immobilien", "WELT", "https://www.welt.de/feeds/section/finanzen/immobilien.rss"),
+    # Seit 2026-12-22: Kreis Ploen VOR Kiel, damit ein Titel aus beiden Feeds dort landet
+    ("Kreis Plön", "Kieler Nachrichten", KN + "lokales/ploen/"),
+    ("Kiel und Schleswig-Holstein", "Kieler Nachrichten", KN + "lokales/kiel/"),
+    # ueberwiegend bundesweit -> nur Titel mit Ortsbezug, siehe wirtschaft_nord()
+    (WIRTSCHAFT_NORD, "Kieler Nachrichten", KN + "wirtschaft/"),
     ("Kiel und Schleswig-Holstein", "NDR", "https://www.ndr.de/nachrichten/schleswig-holstein/index~rss2.xml"),
-    ("Kiel und Schleswig-Holstein", "shz", "https://www.shz.de/rss"),
+    ("Kiel und Schleswig-Holstein", "shz", "https://www.shz.de/lokales/kiel/rss"),
     ("Holstein Kiel und FC Bayern", "kicker", "https://newsfeed.kicker.de/team/holstein-kiel"),
     ("Holstein Kiel und FC Bayern", "kicker", "https://newsfeed.kicker.de/team/fc-bayern-muenchen"),
     ("Lichtblicke", "Good News Network", "https://www.goodnewsnetwork.org/category/news/feed/"),
+    ("Lichtblicke", "Good News", "https://goodnews.eu/feed/"),
     ("Lichtblicke", "Gute Nachrichten", "https://www.gute-nachrichten.com.de/feed/"),
 ]
 THEMEN = ["Politik Deutschland", "Wirtschaft Deutschland", "Tech und KI", "Immobilien",
-          "Kiel und Schleswig-Holstein", "Holstein Kiel und FC Bayern", "Lichtblicke"]
+          "Kiel und Schleswig-Holstein", "Kreis Plön", WIRTSCHAFT_NORD,
+          "Holstein Kiel und FC Bayern", "Lichtblicke"]
 JE_THEMA = 5
+JE_QUELLE = 2        # damit ein fleissiger Feed die anderen nicht verdraengt
+# Dauerseiten und Gewinnspiele der Regionalfeeds, keine Nachrichten
+REGION_RAUS = re.compile(
+    r"^(kreis )?[\w-]+( [\w-]+)?$|^schleswig-holstein( magazin| 18:00| news)|\b(baustellen|benzinpreise|spritpreise|"
+    r"adventskalender|gewinnen|whatsapp|facebook|instagram|youtube|liveblog|zuschauerfotos|so wird das wetter)\b", re.I)
+# Wirtschaft im Norden: deterministisch, zwei Wege (siehe wirtschaft_nord)
+NORD = re.compile(
+    r"\b(schleswig-holstein\w*|sh|kiel\w*|plön\w*|lübeck\w*|flensburg\w*|neumünster\w*|rendsburg\w*|eckernförde\w*|"
+    r"heide|dithmarschen|brunsbüttel\w*|itzehoe\w*|lägerdorf\w*|husum\w*|preetz\w*|schwentinental\w*|lütjenburg\w*|"
+    r"norderstedt\w*|pinneberg\w*|elmshorn\w*|ostholstein\w*|nordfriesland\w*|steinburg|sylt\w*|fehmarn\w*|probstei|"
+    r"nord-ostsee-kanal\w*|tkms|northvolt|lyten)\b", re.I)
+GESCHAEFT = re.compile(
+    r"wirtschaft|unternehmen|\bfirm(a|en)\b|konzern|insolven|arbeitsplätz|arbeitsmarkt|\bjobs?\b|werft|investi|"
+    r"industrie|handwerk|einzelhandel|einkauf|\bumsatz|tourism|gewerbe|übernimmt|übernahme|baustart|windpark|windkraft|"
+    r"wasserstoff|\bhafen\b|häfen|fähren|\bihk\b|\bmesse\b|gründer|start-?up|tarif|warnstreik|\bstreik|"
+    r"\bfabrik|\bwerk\b|tkms|northvolt|lyten", re.I)
 # Lichtblicke: Rubrik soll nur Positives zeigen. Ohne KI geht das nur grob:
 # Quellen, die ausschliesslich gute Nachrichten bringen, plus ein Ausschluss
 # fuer Feuilleton-Reihen ("Good News in History") und Trauriges.
@@ -118,16 +144,46 @@ def themen(jetzt=None, abruf=schlagzeilen.hole, feeds=FEEDS):
     """{stand, themen: {Thema: [..]}, fehlgeschlagen, alle_titel}. Gleiche
     Bereinigung und Dublettenpruefung wie schlagzeilen.sammle."""
     roh = schlagzeilen.sammle(jetzt, abruf=abruf, feeds=feeds)
-    # sammle kappt je Thema auf schlagzeilen.JE_THEMA; Lichtblicke vorher filtern
+    # sammle kappt je Thema auf schlagzeilen.JE_THEMA; gefilterte Rubriken nehmen alle Titel
     t = {}
     for thema in THEMEN:
-        liste = roh["themen"].get(thema) or []
-        if thema == "Lichtblicke":
-            liste = [e for e in liste if not LICHT_RAUS.search(e["titel"])]
+        if thema in REGION:
+            liste = gemischt(roh.get("alle_titel"), thema, REGION_RAUS)
+        elif thema == "Lichtblicke":
+            liste = gemischt(roh.get("alle_titel"), thema, LICHT_RAUS)
+        elif thema == WIRTSCHAFT_NORD:
+            liste = wirtschaft_nord(roh.get("alle_titel"))
+        else:
+            liste = roh["themen"].get(thema) or []
         if liste:
             t[thema] = liste[:JE_THEMA]
     return {"stand": roh["stand"], "themen": t, "fehlgeschlagen": roh["fehlgeschlagen"],
             "alle_titel": roh.get("alle_titel", [])}
+
+
+def _neueste(liste):
+    return sorted(liste, key=lambda e: e.get("zeit") or "", reverse=True)
+
+
+def gemischt(alle, thema, raus):
+    """Neueste Titel des Themas ohne `raus`-Treffer, zuerst hoechstens
+    JE_QUELLE je Quelle, freie Plaetze danach mit dem Rest."""
+    liste = _neueste(e for e in alle or [] if e.get("thema") == thema and not raus.search(e["titel"]))
+    vorn, rest, je = [], [], {}
+    for e in liste:
+        je[e["quelle"]] = je.get(e["quelle"], 0) + 1
+        (vorn if je[e["quelle"]] <= JE_QUELLE else rest).append(e)
+    return _neueste((vorn + rest)[:JE_THEMA])
+
+
+def wirtschaft_nord(alle):
+    """Wirtschaftsmeldungen aus dem Norden: aus dem KN-Wirtschaftsfeed nur Titel
+    mit Ortsbezug, aus den Regionalfeeds nur Titel mit Wirtschaftsbezug. Darf
+    sich mit den Regionalrubriken ueberschneiden; Stichworte, keine KI."""
+    aus = [e for e in alle or [] if not REGION_RAUS.search(e["titel"]) and
+           ((e.get("thema") == WIRTSCHAFT_NORD and NORD.search(e["titel"])) or
+            (e.get("thema") in REGION and GESCHAEFT.search(e["titel"])))]
+    return _neueste(aus)[:JE_THEMA]
 
 
 def aufzug(*titel_listen):
