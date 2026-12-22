@@ -15,8 +15,17 @@ Pflichtpunkte (alle muessen erfuellt sein):
   * Pivot-Setup der Pivot-Engine: ARMED hoechstens 8 % unter dem Pivot,
     BREAKOUT hoechstens 5 % ueber dem Pivot (sonst verpasst)
   * Stop hoechstens 10 % unter dem Einstieg (Minervini: 8-10 %)
-Reihenfolge: Score absteigend, bei Gleichstand mehr CAN-SLIM-Punkte, dann
-hoehere Pivot-Qualitaet.
+Reihenfolge: Score OHNE Ampel-Daempfung absteigend, bei Gleichstand mehr
+CAN-SLIM-Punkte, dann hoehere Pivot-Qualitaet.
+
+Ampel-unabhaengig (seit 2026-12-22, Nutzerwunsch): der Scorer multipliziert den
+Score bei gelber/roter Marktampel (scorer.py::f_marktampel_dynamik, rot 0,8).
+Damit verschwand bei roter US-Ampel jeder US-Wert aus der Liste, obwohl er alle
+Pflichtpunkte erfuellt. Fuer die Anzeige wird dieser Faktor herausgerechnet
+(score_ohne_ampel); die Ampel bleibt als Warnung am Wert. "weitere" enthaelt die
+Werte, die nur in der Top 10 ihres eigenen Marktes stehen (Umschalter USA/Europa).
+NUR Anzeige: Score, Push, Top-Setups und log_felder() rechnen unveraendert mit
+der Daempfung, der laufende Forward-Test behaelt seine Rangfolge.
 Warnungen (kein Ausschluss): Quartalszahlen in <= 10 Tagen, Marktampel nicht
 gruen (Kaufpause), Stop ueber 8 % ab Kurs oder ab Einstieg (kein Depothinweis: die Datei ist oeffentlich).
 
@@ -66,6 +75,14 @@ def _lade(pfad):
             return json.load(f)
     except (OSError, ValueError):
         return None
+
+
+def score_ohne_ampel(sig):
+    """Score vor der Marktampel-Daempfung (scorer.py::f_marktampel_dynamik)."""
+    s, f = sig.get("score"), (sig.get("marktampel") or {}).get("faktor")
+    if not isinstance(s, (int, float)) or not isinstance(f, (int, float)) or not 0 < f < 1:
+        return s
+    return round(s / f, 1)
 
 
 def abstand_zum_pivot(pv):
@@ -195,6 +212,7 @@ def eintrag(sig, pv, crv, top_setup):
         "preis": sig.get("preis"),
         "waehrung": sig.get("currency"),
         "score": sig.get("score"),
+        "score_ohne_ampel": score_ohne_ampel(sig),
         "rs_rating": sig.get("rs_rating"),
         "pivot_status": pv.get("pivot_status"),
         "pivot": pv.get("pivot"),
@@ -231,8 +249,13 @@ def rangliste(signals, pivot, crv=None, top_setups=None, anzahl=ANZAHL):
         if pruefe(s, pv):
             continue
         kandidaten.append(eintrag(s, pv, crvw.get(pv.get("ticker")), pv.get("ticker") in ts))
-    kandidaten.sort(key=lambda e: (-(e["score"] or 0), -((e["canslim"] or {}).get("erfuellt") or 0),
+    kandidaten.sort(key=lambda e: (-(e["score_ohne_ampel"] or 0), -((e["canslim"] or {}).get("erfuellt") or 0),
                                    -(e["qualitaet"] or 0), e["ticker"] or ""))
+    liste, weitere, je_markt = kandidaten[:anzahl], [], {}
+    for i, e in enumerate(kandidaten):
+        je_markt[e["markt"]] = je_markt.get(e["markt"], 0) + 1
+        if i >= anzahl and je_markt[e["markt"]] <= anzahl:
+            weitere.append(e)
     ampeln = {}
     for s in sig.values():
         a = (s.get("marktampel") or {}).get("ampel")
@@ -243,19 +266,22 @@ def rangliste(signals, pivot, crv=None, top_setups=None, anzahl=ANZAHL):
         "basis_signals": (signals or {}).get("erstellt"),
         "regeln": {"trend_template": MIN_TT, "rs_min": MIN_RS, "max_unter_pivot_pct": MAX_UNTER_PIVOT,
                    "max_ueber_pivot_pct": MAX_UEBER_PIVOT, "max_stop_pct": MAX_STOP,
-                   "reihenfolge": "Signal-Hub-Score, dann CAN SLIM, dann Pivot-Qualität"},
+                   "reihenfolge": "Signal-Hub-Score ohne Marktampel-Abzug, dann CAN SLIM, dann Pivot-Qualität"},
         "geprueft": geprueft,
         "bestanden": len(kandidaten),
         "marktampeln": ampeln,
         "bestanden_ticker": [e["ticker"] for e in kandidaten],   # Sortierung im Signal-Hub
-        "liste": kandidaten[:anzahl],
+        "liste": liste,
+        "weitere": weitere,          # nur in der Top 10 ihres Marktes (Umschalter der Startseite)
     }
 
 
 def log_felder(signals, pivot, top_setups=None):
     """ticker -> Messfelder fuer den Forward-Test (pivot_backtest.log_heute).
 
-    Rang = Platz unter allen Bestandenen in der Anzeige-Reihenfolge; die
+    Rang = Platz unter allen Bestandenen nach dem GEDAEMPFTEN Score (so seit
+    Teststart 2026-12-12; die Anzeige sortiert seit 2026-12-22 ohne Ampel, der
+    Test bleibt absichtlich bei seiner Rangfolge). Die
     Schwelle 10 (ANZAHL) ist vorab festgelegt und wird nicht aus den Daten gewaehlt.
     """
     sig = {s.get("ticker"): s for s in (signals or {}).get("treffer") or []}

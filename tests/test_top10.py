@@ -149,3 +149,30 @@ def test_alle_bestandenen_fuer_die_hub_sortierung():
     erg = top10.rangliste({"treffer": [sig("A"), sig("B"), sig("C", rs_rating=50)]},
                           {"treffer": [piv("A"), piv("B"), piv("C")]}, anzahl=1)
     assert len(erg["liste"]) == 1 and sorted(erg["bestanden_ticker"]) == ["A", "B"]
+
+
+def test_anzeige_ohne_ampel_abzug_forward_test_unveraendert():
+    """Seit 2026-12-22: Anzeige rechnet den Ampel-Faktor heraus, der Forward-Test nicht."""
+    sigs = [sig("EU", score=75), sig("US", score=64, markt="USA", marktampel={"ampel": "rot", "faktor": 0.8})]
+    pivs = [piv("EU"), piv("US")]
+    e = lauf(sigs, pivs)
+    assert [x["ticker"] for x in e["liste"]] == ["US", "EU"]
+    us = e["liste"][0]
+    assert us["score"] == 64 and us["score_ohne_ampel"] == 80.0
+    assert "Marktampel rot – Kaufpause" in us["warnungen"]
+    f = top10.log_felder({"treffer": sigs}, {"treffer": pivs})
+    assert f["EU"]["top10_rang"] == 1 and f["US"]["top10_rang"] == 2
+
+
+def test_weitere_fuellt_die_top_10_je_markt():
+    sigs = [sig(f"E{i:02d}", score=90 - i) for i in range(12)]
+    sigs += [sig(f"U{i:02d}", score=50 - i, markt="USA") for i in range(12)]
+    e = lauf(sigs, [piv(s["ticker"]) for s in sigs])
+    assert all(x["markt"] == "Europa" for x in e["liste"]) and len(e["liste"]) == 10
+    assert [x["ticker"] for x in e["weitere"]] == [f"U{i:02d}" for i in range(10)]
+
+
+def test_score_ohne_ampel_ohne_faktor_bleibt_gleich():
+    assert top10.score_ohne_ampel({"score": 70}) == 70
+    assert top10.score_ohne_ampel({"score": 70, "marktampel": {"ampel": "gruen", "faktor": 1.0}}) == 70
+    assert top10.score_ohne_ampel({"score": None, "marktampel": {"faktor": 0.8}}) is None
