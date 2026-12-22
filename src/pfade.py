@@ -133,6 +133,11 @@ PIVOT_EVAL_STATE = os.path.join(LOKAL, "pivot_eval_state.json")  # Reife-Meilens
 # 120 Tagen kappt: ohne dieses Archiv verliert der Forward-Test alte Evidenz
 # genauso schnell, wie neue dazukommt, und n liefe dauerhaft gegen eine Decke.
 PIVOT_FORWARD_ARCHIV = os.path.join(LOKAL, "pivot_forward_archiv.json")
+# Liste "Staerkste Werte" (seit 2026-12-22, staerkste.py): Tagesstand je Markt und
+# gereifte Faelle. Das Archiv ist noetig, weil der Test laenger laeuft (~250 Tage)
+# als die 120-Tage-Kappung des Logbuchs.
+STAERKSTE_LOGBUCH = os.path.join(LOKAL, "staerkste_logbuch.json")
+STAERKSTE_ARCHIV = os.path.join(LOKAL, "staerkste_archiv.json")
 REGIME_LOGBUCH = os.path.join(LOKAL, "regime_logbuch.json")  # Forward-Log des Markt-Regimes je Markt
 # Plausibilitaetswaechter (seit 2026-08-23, siehe quellen_watchdog.py): Tages-
 # Historie der Trefferzahlen je Rohsignal-Quelle + Anti-Spam-Zustand fuer den

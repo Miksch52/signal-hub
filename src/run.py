@@ -147,6 +147,12 @@ def pipeline(c, push=False):
         # zusammen (Sektor-Werteliste im Minervini Dashboard). Uebernimmt das
         # CRV aus crv.json. Holt hoechstens 200 fehlende Sektoren je Lauf nach.
         lauf("universum.py")
+        # Liste "Staerkste Werte" (seit 2026-12-22): liest universum/signals/pivot/
+        # top10, deshalb NACH universum.py. Reine Anzeige mit eigenem Forward-Test
+        # und Ablaufdatum; ein Fehler hier haelt nichts anderes auf.
+        lauf("staerkste.py")
+        lauf("staerkste.py", "--log")
+        lauf("staerkste.py", "--evaluate")
         # Trefferquoten des Momentum-Scores (Tier A/B, Forward-Test gegen das
         # Score-Logbuch). Teilt den Tages-Yahoo-Cache mit dem Scorer -> billig.
         lauf("score_backtest.py")

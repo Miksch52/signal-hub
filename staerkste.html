@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex,nofollow">
+<title>MTS · Stärkste Werte</title>
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+<!--
+  Stärkste Werte (seit 2026-12-22): reine Anzeige von data/staerkste.json (src/staerkste.py).
+  Öffentlich, ohne Depotdaten. Die Marktampel steht nur im Kopf, sie ändert weder Auswahl
+  noch Rang noch Status. Läuft auf Probe bis zum Urteil am 14.09.2027. Bewusst nur zwei
+  Bedienelemente: Markt und "nur kaufbereit" - keine weiteren Filter ergänzen.
+-->
+<style>
+:root{
+  --bg:#F3F5F4;--fl:#FFFFFF;--fl2:#E9EDEB;--li:#D2D9D6;--ti:#15201C;--t2:#55635D;
+  --ak:#0F6B5C;--ak-ti:#FFFFFF;--gut:#1B7A45;--gut-bg:#DDF1E4;--warn:#9A5B00;--warn-bg:#FBEBCB;--stop:#B3261E;--stop-bg:#FBE0DD;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0E1513;--fl:#161F1C;--fl2:#1F2A26;--li:#2B3833;--ti:#E7EFEC;--t2:#A3B2AC;
+  --ak:#5CCBB5;--ak-ti:#0E1513;--gut:#6FD39A;--gut-bg:#143323;--warn:#F0B95B;--warn-bg:#3A2C10;--stop:#FF8A80;--stop-bg:#3D1917;
+}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ti);font:16px/1.5 -apple-system,"SF Pro Text","Helvetica Neue",Arial,sans-serif}
+.wrap{max-width:640px;margin:0 auto;padding:max(18px,env(safe-area-inset-top)) 16px calc(44px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:18px}
+a{color:var(--ak)}
+header a{display:inline-flex;align-items:center;min-height:44px;font-size:14.5px;text-decoration:none}
+h1{font-size:28px;line-height:1.15;letter-spacing:-.02em;margin:0;text-wrap:balance}
+.leise{color:var(--t2);font-size:14px;margin:0}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.karte{background:var(--fl);border:1px solid var(--li);border-radius:10px;padding:14px 16px}
+.urteil{display:flex;gap:14px;align-items:center}
+.licht{width:46px;height:46px;flex:0 0 46px;border-radius:50%;background:var(--fl2);border:3px solid var(--li)}
+.gruen .licht{background:#1E8A55;border-color:#1E8A55}
+.gelb .licht{background:#E0A100;border-color:#E0A100}
+.rot .licht{background:#C93A2E;border-color:#C93A2E}
+.urteil b{display:block;font-size:19px;line-height:1.25;letter-spacing:-.01em}
+.alt{background:var(--stop-bg);color:var(--stop);border-radius:10px;padding:12px 14px;font-size:15px}
+.alt p{margin:0}
+.wahl{display:flex;gap:10px;flex-wrap:wrap}
+.wahl>div{display:flex;flex:1 1 200px;border:1px solid var(--li);border-radius:8px;overflow:hidden;background:var(--fl)}
+.wahl button{flex:1;min-height:44px;padding:0 10px;border:0;background:none;color:var(--ti);font:600 15px/1.2 inherit;font-family:inherit;cursor:pointer}
+.wahl button+button{border-left:1px solid var(--li)}
+.wahl button[aria-pressed=true]{background:var(--ak);color:var(--ak-ti)}
+.wahl button:focus-visible{outline-offset:-4px;outline-color:currentColor}
+ol{list-style:none;margin:0;padding:0;overflow:hidden}
+ol.karte{padding:0}
+li+li{border-top:1px solid var(--li)}
+ol a{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:2px 10px;padding:13px 16px 13px 12px;color:inherit;text-decoration:none}
+ol a:focus-visible{outline-offset:-2px}
+.rang{color:var(--t2);font-size:14px;padding-top:4px;text-align:right}
+.tk{font-weight:800;font-size:18px;overflow-wrap:anywhere}
+.name{grid-column:2/4;color:var(--t2);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pille{align-self:center;font:600 12.5px/1 var(--mono);padding:5px 8px;border-radius:5px;background:var(--fl2);color:var(--t2);white-space:nowrap}
+.kaufbereit .pille{background:var(--gut-bg);color:var(--gut)}
+.gelaufen .pille{background:var(--warn-bg);color:var(--warn)}
+.basis .pille{background:var(--fl2);color:var(--ti)}
+.unbekannt .pille{background:none;border:1px dashed var(--t2)}
+dl{grid-column:2/4;display:grid;grid-template-columns:minmax(0,.6fr) minmax(0,1.2fr) minmax(0,1.2fr);gap:0 10px;margin:7px 0 0}
+dt{font-size:13px;color:var(--t2);line-height:1.3}
+dd{margin:0;font:14.5px/1.45 var(--mono);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.eti{grid-column:2/4;font-size:13.5px;color:var(--t2);margin:6px 0 0}
+.eti b{color:var(--warn);font-weight:600}
+.leer{padding:16px;color:var(--t2)}
+summary{cursor:pointer;font-weight:600;padding:9px 0;min-height:44px}
+details ul{margin:0 0 8px;padding-left:20px;font-size:15px;color:var(--t2)}
+details li{margin:6px 0;border:0}
+:focus-visible{outline:2px solid var(--ak);outline-offset:2px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a href="../index.html">← Startseite</a>
+    <h1>Stärkste Werte</h1>
+  </header>
+  <div class="karte urteil" id="ampel"><div class="licht"></div><div><b id="a-titel">Daten werden geladen …</b><p class="leise" id="a-text"></p></div></div>
+  <div class="alt" id="alt" role="alert" hidden></div>
+  <div class="wahl">
+    <div role="group" aria-label="Markt"><button data-markt="us">USA</button><button data-markt="eu">Europa</button></div>
+    <div role="group" aria-label="Auswahl"><button data-nur="0">Alle</button><button data-nur="1">Nur kaufbereit</button></div>
+  </div>
+  <p class="leise" id="stand" role="status"></p>
+  <ol class="karte" id="liste"></ol>
+  <p class="leise" id="test"></p>
+  <details class="karte"><summary>So liest du die Liste</summary>
+    <ul>
+      <li><b>Aufnahme:</b> alle acht Punkte des Trend-Templates und RS ab 95. Das RS vergleicht den Wert mit allen Aktien seines Marktes im Trend-Screener. 95 heißt „oberste 5 %“ und ist eine Anzeigegrenze, keine Minervini-Regel. Im Signal-Hub steht eine andere RS-Zahl, weil dort mit weniger und größeren Werten verglichen wird.</li>
+      <li><b>Rang:</b> nur nach RS. Status, Quellen und Marktampel ändern ihn nicht.</li>
+      <li><b>🎯 Kaufbereit:</b> Trend, RS, Nähe zum Pivot und Stop (höchstens 10 %) erfüllen die Pflichtpunkte der Top 10. Bei roter Ampel gilt trotzdem die Kaufsperre.</li>
+      <li><b>📦 In Basis:</b> Die Pivot-Engine beobachtet den Wert, die Pflichtpunkte sind aber nicht erfüllt.</li>
+      <li><b>🏃 Zu weit gelaufen:</b> mindestens 25 % über der 50-Tage-Linie. Das hat Vorrang vor „kaufbereit“.</li>
+      <li><b>Kein Setup:</b> geprüft, aber keine Basis gefunden.</li>
+      <li><b>❔ Unbekannt:</b> Der Wert wurde nicht geprüft oder Daten fehlen. Das ist kein negatives Urteil.</li>
+      <li><b>Quellen:</b> welche Screener den Wert ebenfalls führen. Finviz liefert nur US-Werte, deshalb haben europäische Werte meist weniger.</li>
+      <li>Reine Anzeige, keine Kaufempfehlung. Ob starke Werte dieser Liste besser laufen, ist nicht belegt und wird gerade gemessen.</li>
+    </ul>
+  </details>
+</div>
+<script>
+const STATUS={kaufbereit:'🎯 Kaufbereit',basis:'📦 In Basis',gelaufen:'🏃 Zu weit gelaufen',kein_setup:'Kein Setup',unbekannt:'❔ Unbekannt'};
+const QUELLE={markets360:'Markets 360',trendscreener:'Trend-Screener',finviz:'Finviz',traderfox:'TraderFox'};
+const AMPEL={gruen:['Grün','Neue Käufe sind erlaubt.'],gelb:['Gelb','Nur mit halber Größe und Vorsicht.'],rot:['Rot','Kaufsperre: heute keine neuen Käufe, auch nicht bei „kaufbereit“.']};
+const $=id=>document.getElementById(id);
+const esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const zahl=(x,n)=>x.toLocaleString('de-DE',{minimumFractionDigits:n,maximumFractionDigits:n});
+const tag=t=>t.slice(8,10)+'.'+t.slice(5,7)+'.'+t.slice(0,4);
+let D=null,markt='us',nur=false;
+try{ if(localStorage.getItem('mts_staerkste_markt')==='eu') markt='eu'; }catch(e){}
+
+function zeile(z){
+  const kurs=x=>x==null?'–':zahl(x,2), eti=[];
+  if(z.pflicht_ok&&z.status==='gelaufen') eti.push('nah am Pivot, aber zu weit über der 50-Tage-Linie');
+  if(z.zahlen.nah) eti.push('<b>⚠️ Quartalszahlen '+(z.zahlen.tage===0?'heute':z.zahlen.tage===1?'morgen':'in '+z.zahlen.tage+' Tagen')+'</b>');
+  else if(z.zahlen.status==='unbekannt') eti.push('Quartalstermin unbekannt');
+  eti.push(z.quellen?'Quellen: '+(z.quellen.map(q=>esc(QUELLE[q]||q)).join(', ')||'keine'):'Quellen unbekannt');
+  eti.push(z.canslim?'CAN SLIM ohne M '+z.canslim.erfuellt+' von '+z.canslim.bekannt+' bekannten':'CAN SLIM unbekannt');
+  return '<li><a class="'+esc(z.status)+'" href="setup-detail.html?ticker='+encodeURIComponent(z.ticker)+'">'
+    +'<span class="rang num">'+z.rang+'</span><span class="tk">'+esc(z.s)+'</span><span class="pille">'+(STATUS[z.status]||'❔ Unbekannt')+'</span>'
+    +'<span class="name">'+esc([z.n||'Name unbekannt',z.branche].filter(Boolean).join(' · '))+'</span>'
+    +'<dl><dt>RS</dt><dt>Pivot'+(z.waehrung&&z.pivot!=null?' ('+esc(z.waehrung)+')':'')+'</dt><dt>Stop</dt>'
+    +'<dd>'+z.rs+'</dd><dd>'+kurs(z.pivot)+'</dd><dd>'+kurs(z.stop)+(z.stop!=null&&z.stop_pct!=null?' (−'+zahl(z.stop_pct,1)+' %)':'')+'</dd></dl>'
+    +'<span class="eti">'+(z.v50==null?'Abstand zur 50-Tage-Linie unbekannt':(z.v50<0?'−':'+')+zahl(Math.abs(z.v50),1)+' % zur 50-Tage-Linie')+' · '+eti.join(' · ')+'</span></a></li>';
+}
+function hinweise(m){
+  const h=[], scan=D.scan[markt], alter=scan?(Date.now()-new Date(scan.replace(' ','T')).getTime())/864e5:null;
+  if(D.fehlt.length) h.push('Es fehlen Daten: '+D.fehlt.map(esc).join(', ')+'. Betroffene Angaben stehen als unbekannt.');
+  if(alter===null) h.push('Das Alter der Kurse ist unbekannt.');
+  else if(alter>4) h.push('Der letzte Nachtscan ist '+Math.floor(alter)+' Tage alt.');
+  if(m.unvollstaendig) h.push('Der Nachtscan war unvollständig ('+m.universum+' Werte). Die Liste ist nicht verlässlich.');
+  return h;
+}
+function testText(){
+  const t=D.test,u=t.urteil,heute=new Date().toLocaleDateString('sv-SE');
+  if(u) return u.belegt?'Test beendet: Vorsprung belegt. Die Liste ersetzt den '+esc(t.ersetzt)+'.':'Test beendet: Vorsprung nicht belegt. Die Liste wird entfernt.';
+  if(heute>=t.urteil_am) return 'Das Urteil über diese Liste ist seit '+tag(t.urteil_am)+' fällig.';
+  return 'Auf Probe: Ab '+tag(t.start)+' wird gemessen, ob diese Werte besser laufen als Werte mit RS 80 bis 94. Am '+tag(t.urteil_am)+' ersetzt die Liste den '+esc(t.ersetzt)+' oder sie wird entfernt.';
+}
+function zeige(){
+  document.querySelectorAll('[data-markt]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.markt===markt));
+  document.querySelectorAll('[data-nur]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.nur==='1')===nur));
+  if(!D) return;
+  const m=D.maerkte[markt],a=AMPEL[m.ampel],h=hinweise(m),l=nur?m.liste.filter(z=>z.status==='kaufbereit'):m.liste;
+  $('ampel').className='karte urteil '+(a?m.ampel:'');
+  $('a-titel').textContent='Marktampel '+m.name+': '+(a?a[0]:'unbekannt');
+  $('a-text').textContent=(a?a[1]:'Ohne Ampel keine neuen Käufe.')+' Auf die Liste hat sie keinen Einfluss.';
+  $('alt').hidden=!h.length; $('alt').innerHTML=h.map(x=>'<p>'+x+'</p>').join('');
+  const pv=D.basis_signals&&!D.fehlt.includes('Pivot-Engine')?new Date(D.basis_signals).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' Uhr':null;
+  $('stand').innerHTML='<span class="num">'+m.liste.length+'</span> Werte, davon <span class="num">'+(m.anzahl.kaufbereit||0)+'</span> kaufbereit. RS vom Nachtscan '
+    +(D.scan[markt]?tag(D.scan[markt])+', '+esc(D.scan[markt].slice(11)):'unbekannt')+(pv?', Pivot und Stop vom '+pv:', Pivot und Stop fehlen')+'.';
+  $('liste').innerHTML=l.map(zeile).join('')||'<li class="leer">'+(D.fehlt.includes('Trend-Screener')?'Die Daten des Trend-Screeners fehlen, deshalb gibt es heute keine Liste.':nur?'Zurzeit ist kein Wert der Liste kaufbereit.':'Zurzeit erfüllt kein Wert die Aufnahmeregel.')+'</li>';
+  $('test').innerHTML=testText();
+}
+document.querySelectorAll('.wahl button').forEach(b=>b.addEventListener('click',()=>{
+  if(b.dataset.markt){ markt=b.dataset.markt; try{localStorage.setItem('mts_staerkste_markt',markt);}catch(e){} } else nur=b.dataset.nur==='1';
+  zeige();
+}));
+zeige();
+fetch('data/staerkste.json',{cache:'no-store'}).then(r=>{ if(!r.ok) throw 0; return r.json(); }).then(d=>{ D=d; zeige(); }).catch(()=>{
+  $('a-titel').textContent='Keine Daten';
+  $('alt').hidden=false; $('alt').textContent='Die Liste konnte nicht geladen werden. Bitte die Seite neu laden.';
+});
+</script>
+</body>
+</html>
