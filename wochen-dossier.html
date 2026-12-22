@@ -903,12 +903,12 @@ function zitatHtml(z){
     `${z.quelle ? ` · ${esc(z.quelle)}` : ''}${z.privat ? ' · 🔒 aus deiner Sammlung' : ''}</figcaption>` +
     (z.original ? `<details><summary>Original</summary><span lang="en">${esc(z.original)}</span></details>` : '') + '</figure>';
 }
-// Eigene Zitate „Zitat | Person“: je Person eines, höchstens zwei; sie ersetzen zwei der drei Minervini-Zitate
+// Eigene Zitate „Zitat | Person | Quelle“ (Quelle freiwillig): je Person eines, höchstens zwei; sie ersetzen zwei der drei Minervini-Zitate
 function eigeneZitate(d, liste){
   const je = {};
-  liste.forEach(z => { const i = z.lastIndexOf('|'); if(i < 1) return;
-    const text = z.slice(0, i).trim().replace(/^["„“”»«]+|["„“”»«]+$/g, ''), wer = z.slice(i + 1).trim();
-    if(text && wer) (je[wer] = je[wer] || []).push({text, wer, privat:true}); });
+  liste.forEach(z => { const [t, wer = '', quelle = ''] = z.split('|').map(x => x.trim());
+    const text = t.replace(/^["„“”»«]+|["„“”»«]+$/g, '');
+    if(text && wer) (je[wer] = je[wer] || []).push({text, wer, quelle, privat:true}); });
   const w = wochenZahl(d.kw), namen = Object.keys(je).sort();
   return [0, 1].slice(0, namen.length).map(k => je[namen[(w + k) % namen.length]]).map(l => l[w % l.length]);
 }
@@ -1131,7 +1131,7 @@ function pNotiz(d, liste){
   return '<h3>Eigene Zitate und Gedanken</h3>' + (n ? `<blockquote>${esc(n)}</blockquote>`
       : '<div class="hinweis">Noch kein eigener Gedanke. Zitate mit Person erscheinen in Buch 2 im „Mindset der Woche“.</div>') +
     `<details class="notizfeld"><summary>Notizen ${liste.length ? 'bearbeiten (' + liste.length + ')' : 'anlegen'}</summary>` +
-    '<label for="notiz-text" class="hinweis">Eine Zeile je Eintrag. Zitate so: Zitat | Dieter Lange. Eigene Gedanken ohne Person. Nur in deinem privaten Gist, nie in der öffentlichen Ausgabe.</label>' +
+    '<label for="notiz-text" class="hinweis">Eine Zeile je Eintrag. Zitate so: Zitat | Dieter Lange | Quelle (Quelle freiwillig). Eigene Gedanken ohne Person. Nur in deinem privaten Gist, nie in der öffentlichen Ausgabe.</label>' +
     `<textarea id="notiz-text">${esc(liste.join('\n'))}</textarea><button type="button" id="notiz-speichern">Speichern</button>` +
     '<div class="hinweis" id="notiz-meldung" role="status"></div></details>';
 }
