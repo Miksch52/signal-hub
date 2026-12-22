@@ -17,7 +17,9 @@
 # gleiches Muster wie upload_to_r2.sh).
 #
 # Fehlende R2-Objekte (allererster Lauf) werden sauber uebersprungen - kein
-# Fehler, die lokale Datei bleibt dann einfach wie sie ist.
+# Fehler, die lokale Datei bleibt dann einfach wie sie ist. Geladen wird erst
+# in eine Zwischendatei: wrangler legt bei fehlendem Objekt eine leere Datei an,
+# die sonst als kaputtes Logbuch liegen bliebe (Anlass 2026-12-22).
 set -u   # bewusst kein -e: ein fehlendes R2-Objekt darf den Aufrufer nicht abbrechen
 
 HIER="$(cd "$(dirname "$0")" && pwd)"                 # .../Signal-Hub/scripts
@@ -28,9 +30,11 @@ mkdir -p "$ZIEL"
 cd "$PROJ/cloudflare-worker"
 for f in logbuch.json pivot_logbuch.json pivot_forward_archiv.json pivot_eval_state.json regime_logbuch.json staerkste_logbuch.json staerkste_archiv.json; do
   if /usr/local/bin/npx --yes wrangler r2 object get \
-      "signalhub-magazine/_state/$f" --file="$ZIEL/$f" --remote >/dev/null 2>&1; then
+      "signalhub-magazine/_state/$f" --file="$ZIEL/$f.neu" --remote >/dev/null 2>&1 && [ -s "$ZIEL/$f.neu" ]; then
+    mv -f "$ZIEL/$f.neu" "$ZIEL/$f"
     echo "Geladen: $f"
   else
+    rm -f "$ZIEL/$f.neu"
     echo "Uebersprungen (noch kein R2-Stand): $f"
   fi
 done
