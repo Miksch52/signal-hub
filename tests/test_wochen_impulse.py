@@ -31,7 +31,7 @@ def test_impuls_wechselt_jede_woche_auch_ueber_den_jahreswechsel():
 
 
 def test_vorrat_vollstaendig_mit_quelle_und_ohne_empfehlung():
-    assert [m["wer"] for m in wi.MINDSET] == ["Dieter Lange", "Tony Robbins", "Mark Minervini"] * 4
+    assert [m["wer"] for m in wi.MINDSET] == ["Dieter Lange", "Tony Robbins"] * 4
     assert len({m["titel"] for m in wi.MINDSET}) == len(wi.MINDSET)
     for x in wi.MINDSET + wi.RUHE:
         assert all(x.values()) and x["link"].startswith("https://")
@@ -84,3 +84,11 @@ def test_seite_kennt_die_rubriken_und_haelt_notizen_privat():
             p = os.path.join(HIER, "..", wurzel, name)
             if os.path.isfile(p) and name != "wochen_impulse.py" and name.endswith((".py", ".yml")):
                 assert "privat-impulse" not in open(p, encoding="utf-8").read()
+
+
+def test_zitate_kommen_nur_aus_der_einen_sammlung():
+    assert 'src="../assets/minervini-zitate.js"' in SEITE and "z.de" in SEITE
+    quelle = open(os.path.join(HIER, "..", "src", "wochen_impulse.py"), encoding="utf-8").read()
+    assert '_m("Mark Minervini"' not in quelle
+    lauf = open(os.path.join(HIER, "..", ".github", "workflows", "wochenend-mail.yml"), encoding="utf-8").read()
+    assert "-o assets/minervini-zitate.js" in lauf      # sonst fehlen die Zitate im PDF

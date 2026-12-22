@@ -257,13 +257,18 @@
   /* Mindset und Ruhe (seit 2026-12-22) */
   .impuls h2{font-family:Georgia,serif;font-size:21px;line-height:1.25;margin:4px 0 8px;font-weight:700}
   .impuls p{margin:0 0 8px;font-size:15px;line-height:1.5;max-width:68ch}
+  .zitat{margin:0 0 14px;padding:2px 0 2px 14px;border-left:3px solid var(--primary)}
+  .zitat blockquote{margin:0;font-family:Georgia,serif;font-size:18px;line-height:1.45;max-width:62ch}
+  .zitat figcaption{margin-top:4px;font-size:12.5px;color:var(--muted)}
+  .zitat details{font-size:13px;color:var(--muted)}
+  .zitat summary{min-height:44px;display:inline-flex;align-items:center;cursor:pointer;color:var(--primary)}
   .impuls ol{margin:0 0 8px;padding-left:22px;font-size:15px;line-height:1.55}
   .notizfeld textarea{display:block;width:100%;box-sizing:border-box;min-height:130px;margin:6px 0;padding:10px;font:inherit;font-size:16px;
                       color:var(--txt);background:var(--bg);border:1px solid var(--line);border-radius:9px}
   .notizfeld button{min-height:44px;padding:0 16px;border-radius:9px;border:1px solid var(--primary);background:transparent;
                     color:var(--primary);font:inherit;font-weight:600;cursor:pointer}
   .notizfeld summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--primary);font-weight:600;font-size:14px}
-  @media print{ .notizfeld{display:none} }
+  @media print{ .notizfeld,.zitat details{display:none} }
   /* Teil 3: privater Teil - nur im Browser mit Gist-Token, nie in Datei oder PDF */
   .privat{border:1.5px dashed var(--primary)}
   .privat .eyebrow{color:var(--primary)}
@@ -328,6 +333,7 @@
      Dashboard-Daten); ueber HTTP gewinnt der fetch auf die .json. -->
 <script src="data/wochen_dossier.js" onerror="void 0"></script>
 <!-- Teil 3 (privat, seit 2026-12-12): Gist-Zugriff wie heute.html; Token nur im localStorage dieses Geraets -->
+<script src="../assets/minervini-zitate.js" onerror="void 0"></script>
 <script src="../assets/gist-speicher.js" onerror="void 0"></script>
 <script>
 // ─── Hilfen ────────────────────────────────────────────────────────────────
@@ -599,7 +605,7 @@ function anreisserHtml(d){
   if(!z.length) return '';
   return '<section class="karte"><div class="eyebrow">Außerdem in dieser Ausgabe</div><ul class="anreisser">' +
     z.map(([k, m]) => `<li><small>${esc(k === 'Lichtblicke' ? '🌤 Lichtblick' : k)}</small>${esc(m.titel)}</li>`).join('') +
-    ((d.impulse || {}).mindset ? `<li><small>🧭 Mindset der Woche</small>${esc(d.impulse.mindset.titel)}</li>` : '') +
+    zitateDerWoche(d).slice(0, 1).map(z => `<li><small>🧭 Mindset der Woche · ${esc(z.wer)}</small>„${esc(z.text)}“</li>`).join('') +
     '</ul></section>';
 }
 
@@ -650,7 +656,7 @@ function buecher(d){
       ['themen', 'Aus Deutschland und der Welt', Object.keys(th).filter(k => k !== 'Lichtblicke' && !REGION_THEMEN.includes(k)).length],
       ['aufzug', 'Aufzugsbranche', Object.keys(th).length],
       ['lichtblicke', 'Lichtblicke fürs Mindset', (th.Lichtblicke || []).length + (d.region_lichtblicke || []).length],
-      ['mindset', 'Mindset der Woche', (d.impulse || {}).mindset], ['ruhe', 'Ruhe finden', (d.impulse || {}).ruhe],
+      ['mindset', 'Mindset der Woche', (d.impulse || {}).mindset || zitateDerWoche(d).length], ['ruhe', 'Ruhe finden', (d.impulse || {}).ruhe],
       ['wetter', 'Wetter', ((d.wetter || {}).tage || []).length]]]];
 }
 function inhaltHtml(d){
@@ -884,11 +890,40 @@ function regionHtml(d){
 }
 // Mindset und Ruhe: fester Vorrat aus src/wochen_impulse.py, wechselt je Kalenderwoche, ohne KI
 const impulsQuelle = x => `<div class="quelle"><span>Quelle, sinngemäß:</span><a href="${esc(x.link)}" target="_blank" rel="noopener noreferrer">${esc(x.quelle)}</a></div>`;
+// Zitate (seit 2026-12-22): Minervini aus assets/minervini-zitate.js (nur Einträge mit
+// deutscher Fassung `de`), drei je Woche. Schrittweite 5 mischt die Themen.
+function zitateDerWoche(d){
+  const alle = Object.values(window.MINERVINI_ZITATE || {}).flat().filter(z => z && z.de);
+  const n = alle.length, w = wochenZahl(d.kw), schritt = n % 5 ? 5 : 1;
+  return [0, 1, 2].slice(0, n).map(k => alle[(3 * w + k) * schritt % n])
+    .map(z => ({text:z.de, original:z.text, wer:'Mark Minervini', quelle:`${z.source}, ${z.year}`}));
+}
+function zitatHtml(z){
+  return `<figure class="zitat"><blockquote>„${esc(z.text)}“</blockquote><figcaption>${esc(z.wer)}` +
+    `${z.quelle ? ` · ${esc(z.quelle)}` : ''}${z.privat ? ' · 🔒 aus deiner Sammlung' : ''}</figcaption>` +
+    (z.original ? `<details><summary>Original</summary><span lang="en">${esc(z.original)}</span></details>` : '') + '</figure>';
+}
+// Eigene Zitate „Zitat | Person“: je Person eines, höchstens zwei; sie ersetzen zwei der drei Minervini-Zitate
+function eigeneZitate(d, liste){
+  const je = {};
+  liste.forEach(z => { const i = z.lastIndexOf('|'); if(i < 1) return;
+    const text = z.slice(0, i).trim().replace(/^["„“”»«]+|["„“”»«]+$/g, ''), wer = z.slice(i + 1).trim();
+    if(text && wer) (je[wer] = je[wer] || []).push({text, wer, privat:true}); });
+  const w = wochenZahl(d.kw), namen = Object.keys(je).sort();
+  return [0, 1].slice(0, namen.length).map(k => je[namen[(w + k) % namen.length]]).map(l => l[w % l.length]);
+}
+function zeigeZitate(d, liste){
+  const host = document.getElementById('zitate');
+  if(!host) return;
+  const e = eigeneZitate(d, liste);
+  host.innerHTML = zitateDerWoche(d).slice(0, 3 - e.length).concat(e).map(zitatHtml).join('');
+}
 function impulseHtml(d){
   const m = (d.impulse || {}).mindset, r = (d.impulse || {}).ruhe;
-  return (m ? `<section class="karte impuls" id="mindset"><div class="eyebrow">🧭 Mindset der Woche · ${esc(m.wer)}</div>` +
-      `<h2>${esc(m.titel)}</h2><p>${esc(m.kern)}</p><p><b>Diese Woche:</b> ${esc(m.schritt)}</p>` +
-      `<p><b>Beim Handeln:</b> ${esc(m.handel)}</p>${impulsQuelle(m)}</section>` : '') +
+  const z = zitateDerWoche(d);
+  return (m || z.length ? `<section class="karte impuls" id="mindset"><div class="eyebrow">🧭 Mindset der Woche</div>` +
+      `<div id="zitate">${z.map(zitatHtml).join('')}</div>` +
+      (m ? `<p class="gedanke"><b>Dazu ein Gedanke nach ${esc(m.wer)}:</b> ${esc(m.kern)}</p><p><b>Kleiner Schritt diese Woche:</b> ${esc(m.schritt)}</p>${impulsQuelle(m)}` : '') + '</section>' : '') +
     (r ? `<section class="karte impuls" id="ruhe"><div class="eyebrow">${esc(r.symbol)} Ruhe finden · ${esc(r.dauer)}</div>` +
       `<h2>${esc(r.titel)}</h2><ol>${(r.schritte || []).map(s => `<li>${esc(s)}</li>`).join('')}</ol><p class="hinweis">${esc(r.wirkung)}</p>${impulsQuelle(r)}</section>` : '');
 }
@@ -1090,11 +1125,13 @@ function wochenZahl(kw){          // fortlaufend ueber den Jahreswechsel, wie wo
   return Math.round((t4 - wt * 864e5) / 6048e5) + (+m[2] - 1);
 }
 function pNotiz(d, liste){
-  const n = liste.length ? liste[wochenZahl(d.kw) % liste.length] : '';
-  return '<h3>Mein eigener Gedanke der Woche</h3>' + (n ? `<blockquote>${esc(n)}</blockquote>`
-      : '<div class="hinweis">Noch keine eigenen Notizen. Fünf bis zehn Sätze von Lange, Robbins oder dir selbst reichen für den Anfang.</div>') +
+  const eigene = liste.filter(z => z.lastIndexOf('|') < 1);      // Zeilen mit Person laufen im Mindset der Woche
+  const n = eigene.length ? eigene[wochenZahl(d.kw) % eigene.length] : '';
+  zeigeZitate(d, liste);
+  return '<h3>Eigene Zitate und Gedanken</h3>' + (n ? `<blockquote>${esc(n)}</blockquote>`
+      : '<div class="hinweis">Noch kein eigener Gedanke. Zitate mit Person erscheinen in Buch 2 im „Mindset der Woche“.</div>') +
     `<details class="notizfeld"><summary>Notizen ${liste.length ? 'bearbeiten (' + liste.length + ')' : 'anlegen'}</summary>` +
-    '<label for="notiz-text" class="hinweis">Eine Notiz je Zeile. Nur in deinem privaten Gist, nie in der öffentlichen Ausgabe.</label>' +
+    '<label for="notiz-text" class="hinweis">Eine Zeile je Eintrag. Zitate so: Zitat | Dieter Lange. Eigene Gedanken ohne Person. Nur in deinem privaten Gist, nie in der öffentlichen Ausgabe.</label>' +
     `<textarea id="notiz-text">${esc(liste.join('\n'))}</textarea><button type="button" id="notiz-speichern">Speichern</button>` +
     '<div class="hinweis" id="notiz-meldung" role="status"></div></details>';
 }
