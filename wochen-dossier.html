@@ -593,7 +593,8 @@ function anreisserHtml(d){
 }
 
 // ─── Top 10 (Paket C, seit 2026-12-12, src/top10.py) ──────────────────────
-// Pflichtpunkte nach Minervini, Reihenfolge = Signal-Hub-Score. Reine Anzeige.
+// Pflichtpunkte nach Minervini, Reihenfolge = Signal-Hub-Score ohne Ampel-Abzug
+// (seit 2026-12-22). Reine Anzeige.
 function top10Html(d){
   const t = d.top10;
   if(!t || !(t.liste || []).length) return '';
@@ -607,13 +608,13 @@ function top10Html(d){
       (x.sektor_de || x.branche_de ? `<div class="nm10">${esc([x.sektor_de, x.branche_de].filter(Boolean).join(' · '))}</div>` : '') +
       (x.ausloeser ? `<div class="nm10">⚡ ${esc(x.ausloeser.text)}</div>` : '') +
       `<div class="chips">${ts}${cs}${warn}</div></td>` +
-      `<td class="r">${zahl(x.score, 0)}</td><td>${esc(x.pivot_status || '')}<div class="nm10">${ab} Pivot</div></td>` +
+      `<td class="r">${zahl(x.score_ohne_ampel ?? x.score, 0)}</td><td>${esc(x.pivot_status || '')}<div class="nm10">${ab} Pivot</div></td>` +
       `<td class="r">${zahl(x.stop_pct, 1)} %${typeof x.stop_ab_einstieg_pct === 'number' ? `<div class="nm10">ab Einstieg ${zahl(x.stop_ab_einstieg_pct, 1)} %</div>` : ''}</td><td class="r">${x.crv != null ? zahl(x.crv, 1) : '–'}</td></tr>`;
   }).join('');
   return `<section class="karte" id="top10"><div class="eyebrow">📋 Top 10 nach Minervini</div>` +
     `<div class="hinweis">${esc(t.bestanden)} von ${esc(t.geprueft)} Pivot-Werten erfüllen alle Pflichtpunkte: Trend-Template ${esc(r.trend_template)}/8, ` +
     `RS ≥ ${esc(r.rs_min)}, höchstens ${zahl(r.max_unter_pivot_pct, 0)} % unter bzw. ${zahl(r.max_ueber_pivot_pct, 0)} % über dem Pivot, Stop ≤ ${zahl(r.max_stop_pct, 0)} %. ` +
-    `Reihenfolge nach Signal-Hub-Score. Rangliste, keine Kaufempfehlung – bei Kaufpause gilt die Marktampel.</div>` +
+    `Reihenfolge nach ${t.liste.some(x => x.score_ohne_ampel != null) ? 'Signal-Hub-Score ohne Marktampel-Abzug' : 'Signal-Hub-Score'}. Rangliste, keine Kaufempfehlung – bei Kaufpause gilt die Marktampel.</div>` +
     `<div class="tabelle10"><table class="t10"><thead><tr><th>#</th><th>Wert</th><th class="r">Score</th><th>Pivot</th><th class="r">Stop</th><th class="r">CRV</th></tr></thead>` +
     `<tbody>${zeilen}</tbody></table></div>` +
     `<div style="margin-top:8px">${mehr('../index.html#topsetups', 'Harte Schnittmenge: Top-Setups auf der Startseite')}</div></section>`;
