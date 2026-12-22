@@ -17,7 +17,9 @@ QUELLE="$HOME/Library/Application Support/SignalHub"
 
 cd "$PROJ/cloudflare-worker"
 for f in logbuch.json pivot_logbuch.json pivot_forward_archiv.json pivot_eval_state.json regime_logbuch.json staerkste_logbuch.json staerkste_archiv.json; do
-  if [ -f "$QUELLE/$f" ]; then
+  if [ -f "$QUELLE/$f" ] && [ ! -s "$QUELLE/$f" ]; then
+    echo "  ! Uebersprungen (leere Datei): $f"   # nie den R2-Stand mit nichts ueberschreiben
+  elif [ -f "$QUELLE/$f" ]; then
     if /usr/local/bin/npx --yes wrangler r2 object put \
         "signalhub-magazine/_state/$f" --file="$QUELLE/$f" --remote -y >/dev/null 2>&1; then
       echo "Gesichert: $f"
