@@ -175,8 +175,37 @@ def test_history_fuellt_vorgeschichte_und_belegt_handelstag(tmp_path):
 def test_handelstag_ersatz_ueber_index():
     idx = {"USA": {"dates": ["2026-12-18", "2026-12-21", "2026-12-22"], "closes": [1, 1, 1]}}
     assert st.handelstag_aus_index("us", "2026-12-21 23:23", idx) == "2026-12-21"
-    assert st.handelstag_aus_index("us", "2026-12-21 18:44", idx) == "2026-12-18"     # Lauf bei offener Börse
+    assert st.handelstag_aus_index("us", "2026-12-22 08:10", idx) == "2026-12-21"     # vor Börsenbeginn
     assert st.handelstag_aus_index("us", None, idx) is None
+
+
+def test_scan_bei_offener_boerse_kommt_nie_ins_logbuch():
+    """Fall vom 22.12.2026: Der Zusatzscan um 20:42 Uhr stand mit laufenden US-Kursen unter dem 21.12."""
+    tage = {"dates": ["2026-12-18", "2026-12-21", "2026-12-22"], "closes": [1, 1, 1]}
+    idx = {"USA": tage, "Europa": tage}
+    for zeit in ("14:30", "20:42", "22:14"):
+        assert st.handelstag_aus_index("us", f"2026-12-22 {zeit}", idx) is None
+    assert st.handelstag_aus_index("us", "2026-12-22 22:15", idx) == "2026-12-22"
+    assert st.handelstag_aus_index("eu", "2026-12-22 17:59", idx) is None
+    assert st.handelstag_aus_index("eu", "2026-12-22 20:42", idx) == "2026-12-22"
+
+
+@pytest.mark.parametrize("scan, us_liste", [("2026-12-22 20:42", ["NACHT"]), ("2026-12-22 08:10", ["NACHT"]),
+                                            ("2026-12-21 23:23", ["LAUF"])])
+def test_belegter_nachtscan_geht_vor(tmp_path, monkeypatch, scan, us_liste):
+    monkeypatch.setattr(pfade, "DATA", str(tmp_path))
+    monkeypatch.setattr(pfade, "STAERKSTE_LOGBUCH", str(tmp_path / "lb.json"))
+    monkeypatch.setattr(st, "AUSGABE", str(tmp_path / "aus.json"))
+    monkeypatch.setattr(st.top10, "TOP10_JSON", str(tmp_path / "top10.json"))
+    monkeypatch.setattr(st, "handelstag_aus_history", lambda m, s: "2026-12-21" if s == "2026-12-21 23:23" else None)
+    monkeypatch.setattr(st, "aus_history", lambda: [st.eintrag("us", "2026-12-21", [uni("NACHT")], "history")])
+    monkeypatch.setattr(st, "_index_charts", lambda: {"USA": {"dates": ["2026-12-21", "2026-12-22"], "closes": [1, 1]}})
+    monkeypatch.setattr(st, "MAERKTE", {"us": "USA"})
+    (tmp_path / "aus.json").write_text(json.dumps({"fehlt": [], "maerkte": {"us": {"liste": []}}}))
+    (tmp_path / "universum.json").write_text(json.dumps({"scan": {"us": scan}, "zeilen": [uni("LAUF")]}))
+    st.log_heute()
+    lb = json.loads((tmp_path / "lb.json").read_text())
+    assert [(e["handelstag"], list(e["liste"])) for e in lb] == [("2026-12-21", us_liste)]
 
 
 def reihe(faktor):

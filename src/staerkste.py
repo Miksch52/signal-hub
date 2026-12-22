@@ -233,12 +233,21 @@ def _meta_tag(pfad, m):
     return (meta.get(m) or {}).get("handelstag") or (os.path.basename(pfad)[:10] if m == "us" else None)
 
 
+# Ortszeit; USA ab 14:30, weil die Zeitumstellung dort einige Wochen abweicht.
+BOERSENZEIT = {"us": ("14:30", "22:15"), "eu": ("09:00", "18:00")}
+
+
 def handelstag_aus_index(m, scan, idx_charts):
-    """Ersatz ohne History: juengster Index-Bar, der beim Scan schon fertig war."""
+    """Ersatz ohne History: juengster Index-Bar, der beim Scan schon fertig war.
+    None fuer Scans waehrend der Boersenzeit (BOERSENZEIT): Sie enthalten schon
+    Kurse des laufenden Tages und duerfen nie unter dem Vortag im Logbuch stehen."""
     if not re.match(r"^\d{4}-\d\d-\d\d \d\d:\d\d$", scan or ""):
         return None
     tag, zeit = scan.split(" ")
-    if zeit >= ("22:15" if m == "us" else "18:00"):
+    offen, fertig = BOERSENZEIT[m]
+    if offen <= zeit < fertig:
+        return None
+    if zeit >= fertig:
         tag = (date.fromisoformat(tag) + timedelta(days=1)).isoformat()
     return index_vergleich.handelstag_fuer(idx_charts, MAERKTE[m], vor_datum=tag)
 
@@ -300,25 +309,27 @@ def log_heute():
     aus = _lade(AUSGABE)
     universum = _lade(os.path.join(pfade.DATA, "universum.json"))
     lb = _lade_zustand(pfade.STAERKSTE_LOGBUCH, list)
-    vorher, neue = len(lb), []
+    vorher, neue, ersatz = len(lb), [], []
     if aus and universum and "Trend-Screener" not in aus["fehlt"]:
         t10 = _lade(top10.TOP10_JSON) or {}
         idx = None
         for m in MAERKTE:
             scan = (universum.get("scan") or {}).get(m)
             ht = handelstag_aus_history(m, scan)
+            ziel = neue if ht else ersatz
             if not ht:
                 if idx is None:
                     idx = _index_charts()
                 ht = handelstag_aus_index(m, scan, idx)
             if not ht:
-                print(f"  ! {MAERKTE[m]}: Handelstag des Nachtscans nicht belegt - kein Eintrag.")
+                print(f"  ! {MAERKTE[m]}: Handelstag des Nachtscans nicht belegt oder Scan bei offener Börse - kein Eintrag.")
                 continue
             top = [e["ticker"] for e in (t10.get("liste") or []) + (t10.get("weitere") or [])
                    if e.get("markt") == MAERKTE[m]][:top10.ANZAHL]
             zeilen = [z for z in universum["zeilen"] if z.get("m") == m]
-            neue.append(eintrag(m, ht, zeilen, "lauf", aus["maerkte"][m]["liste"], top))
-    lb = ergaenze(lb, neue + aus_history())
+            ziel.append(eintrag(m, ht, zeilen, "lauf", aus["maerkte"][m]["liste"], top))
+    # Reihenfolge = Vorrang: belegter Nachtscan, dann History, zuletzt der Ersatz.
+    lb = ergaenze(lb, neue + aus_history() + ersatz)
     pfade.schreibe_json_atomar(pfade.STAERKSTE_LOGBUCH, lb, ensure_ascii=False, separators=(",", ":"))
     print(f"Stärkste Werte: Logbuch {vorher} -> {len(lb)} Einträge (je Markt und Handelstag).")
 
