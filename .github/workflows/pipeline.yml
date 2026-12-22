@@ -201,6 +201,8 @@ jobs:
           rclone copy r2:signalhub-magazine/_state/pivot_forward_archiv.json ~/"Library/Application Support/SignalHub/" || true
           rclone copy r2:signalhub-magazine/_state/pivot_eval_state.json ~/"Library/Application Support/SignalHub/" || true
           rclone copy r2:signalhub-magazine/_state/regime_logbuch.json ~/"Library/Application Support/SignalHub/" || true
+          rclone copy r2:signalhub-magazine/_state/staerkste_logbuch.json ~/"Library/Application Support/SignalHub/" || true
+          rclone copy r2:signalhub-magazine/_state/staerkste_archiv.json ~/"Library/Application Support/SignalHub/" || true
           rclone copy r2:signalhub-magazine/_state/quellen_historie.json ~/"Library/Application Support/SignalHub/" || true
           rclone copy r2:signalhub-magazine/_state/quellen_watchdog_state.json ~/"Library/Application Support/SignalHub/" || true
           # Institutioneller Besitz (seit 2026-09-15): Tages-Cache, damit auch
@@ -356,6 +358,8 @@ jobs:
           python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/pivot_forward_archiv.json" r2:signalhub-magazine/_state/ || true
           python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/pivot_eval_state.json" r2:signalhub-magazine/_state/ || true
           python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/regime_logbuch.json" r2:signalhub-magazine/_state/ || true
+          python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/staerkste_logbuch.json" r2:signalhub-magazine/_state/ || true
+          python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/staerkste_archiv.json" r2:signalhub-magazine/_state/ || true
           python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/quellen_historie.json" r2:signalhub-magazine/_state/ || true
           python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/quellen_watchdog_state.json" r2:signalhub-magazine/_state/ || true
           python3 src/zustand_waechter.py ~/"Library/Application Support/SignalHub/institutional_cache.json" r2:signalhub-magazine/_state/ || true
