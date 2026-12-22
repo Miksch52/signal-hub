@@ -27,7 +27,8 @@ Werte, die nur in der Top 10 ihres eigenen Marktes stehen (Umschalter USA/Europa
 NUR Anzeige: Score, Push, Top-Setups und log_felder() rechnen unveraendert mit
 der Daempfung, der laufende Forward-Test behaelt seine Rangfolge.
 Warnungen (kein Ausschluss): Quartalszahlen in <= 10 Tagen, Marktampel nicht
-gruen (Kaufpause), Stop ueber 8 % ab Kurs oder ab Einstieg (kein Depothinweis: die Datei ist oeffentlich).
+gruen (Kaufpause), Stop ueber 8 % ab Kurs oder ab Einstieg, Stop unter 2 % ab
+Einstieg (sehr eng, seit 2026-12-22) (kein Depothinweis: die Datei ist oeffentlich).
 
 Anzeigefelder seit 2026-12-13: sektor_de/branche_de (aus pivot.json), kennzahlen
 (Pflichtpunkte + Code 33 mit ok True/False/None), canslim.buchstaben und
@@ -62,6 +63,7 @@ MAX_UNTER_PIVOT = 8.0      # ARMED: dist_pct = % unter dem Pivot
 MAX_UEBER_PIVOT = 5.0      # BREAKOUT: dist_pct = % ueber dem Pivot
 MAX_STOP = 10.0
 WARN_STOP = 8.0
+WARN_STOP_ENG = 2.0        # darunter ist das CRV nur rechnerisch hoch (Anzeige, keine belegte Schwelle)
 WARN_EARNINGS_TAGE = 10
 
 
@@ -190,6 +192,9 @@ def eintrag(sig, pv, crv, top_setup):
         warn.append(f"Stop {_z(sp)} % (über 8 %)")
     elif ae is not None and ae > WARN_STOP:
         warn.append(f"Stop ab Einstieg {_z(ae)} % (über 8 %)")
+    eng = ae if ae is not None else sp          # wie das CRV: ab Einstieg
+    if isinstance(eng, (int, float)) and eng < WARN_STOP_ENG:
+        warn.append(f"Stop sehr eng ({_z(eng)} %), CRV nicht aussagekräftig")
     # Bewusst KEIN Depot-Hinweis: top10.json liegt oeffentlich auf Pages und in der
     # Wochenendausgabe ("nie Depotdaten auf oeffentlichen Seiten"). Eigene Positionen
     # zeigt nur der private Teil im Browser (Test test_top10.py::test_nie_depotbezug).
