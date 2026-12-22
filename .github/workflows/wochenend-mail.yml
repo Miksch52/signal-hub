@@ -76,6 +76,11 @@ jobs:
         if: steps.gate.outputs.senden == 'true'
         run: |
           cd site
+          # Zitate fuers "Mindset der Woche" (seit 2026-12-22): die Seite laedt ../assets/, hier also /assets/
+          mkdir -p assets
+          curl -fsSL --retry 3 --max-time 30 -o assets/minervini-zitate.js \
+            https://mts-hub.pages.dev/assets/minervini-zitate.js \
+            || echo "::warning title=Wochenend-Mail::Zitate nicht geladen - PDF ohne Zitate."
           python3 -m http.server 8099 >/dev/null 2>&1 &
           sleep 2
           google-chrome --headless=new --no-sandbox --disable-gpu --no-pdf-header-footer \
