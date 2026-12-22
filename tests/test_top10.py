@@ -183,6 +183,18 @@ def test_warnung_bei_sehr_engem_stop_ab_einstieg():
     a.update(pivot=46.71, stop=46.53)
     c.update(pivot=100, stop=98)          # ab Kurs 1 %, ab Einstieg genau 2 %: keine Warnung
     w = {x["ticker"]: x["warnungen"] for x in lauf([sig(t) for t in "ABC"], [a, b, c])["liste"]}
-    assert w["A"] == ["Stop sehr eng (0,4 %), CRV nicht aussagekräftig"]
+    assert w["A"] == ["Stop sehr eng (0,4 %), CRV nicht aussagekräftig",
+                      "Kurs direkt am Stop (0,3 %), Setup kurz vor dem Bruch"]
     assert w["B"] == ["Stop sehr eng (1,9 %), CRV nicht aussagekräftig"]
     assert w["C"] == []
+
+
+def test_hinweis_kurs_direkt_am_stop_ab_kurs():
+    p = {t: piv(t, stop=s) for t, s in (("A", 0.0), ("B", 0.9), ("C", 1.0), ("D", -0.5))}
+    for x in p.values():
+        x.update(pivot=100, stop=95)          # ab Einstieg 5 %: nicht "sehr eng"
+    e = lauf([sig(t) for t in p], list(p.values()))
+    w = {x["ticker"]: x["warnungen"] for x in e["liste"]}
+    assert w["A"] == ["Kurs direkt am Stop (0,0 %), Setup kurz vor dem Bruch"]
+    assert w["B"] == ["Kurs direkt am Stop (0,9 %), Setup kurz vor dem Bruch"]
+    assert w["C"] == [] and w["D"] == ["Kurs unter dem Stop, Setup hinfällig"]

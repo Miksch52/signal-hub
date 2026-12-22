@@ -28,7 +28,7 @@ NUR Anzeige: Score, Push, Top-Setups und log_felder() rechnen unveraendert mit
 der Daempfung, der laufende Forward-Test behaelt seine Rangfolge.
 Warnungen (kein Ausschluss): Quartalszahlen in <= 10 Tagen, Marktampel nicht
 gruen (Kaufpause), Stop ueber 8 % ab Kurs oder ab Einstieg, Stop unter 2 % ab
-Einstieg (sehr eng, seit 2026-12-22) (kein Depothinweis: die Datei ist oeffentlich).
+Einstieg (sehr eng), Kurs unter 1 % ueber dem Stop (beide seit 2026-12-22) (kein Depothinweis: die Datei ist oeffentlich).
 
 Anzeigefelder seit 2026-12-13: sektor_de/branche_de (aus pivot.json), kennzahlen
 (Pflichtpunkte + Code 33 mit ok True/False/None), canslim.buchstaben und
@@ -64,6 +64,7 @@ MAX_UEBER_PIVOT = 5.0      # BREAKOUT: dist_pct = % ueber dem Pivot
 MAX_STOP = 10.0
 WARN_STOP = 8.0
 WARN_STOP_ENG = 2.0        # darunter ist das CRV nur rechnerisch hoch (Anzeige, keine belegte Schwelle)
+WARN_KURS_AM_STOP = 1.0    # Kurs weniger als 1 % ueber dem Stop: Setup kurz vor dem Bruch (Anzeige)
 WARN_EARNINGS_TAGE = 10
 
 
@@ -195,6 +196,9 @@ def eintrag(sig, pv, crv, top_setup):
     eng = ae if ae is not None else sp          # wie das CRV: ab Einstieg
     if isinstance(eng, (int, float)) and eng < WARN_STOP_ENG:
         warn.append(f"Stop sehr eng ({_z(eng)} %), CRV nicht aussagekräftig")
+    if isinstance(sp, (int, float)) and sp < WARN_KURS_AM_STOP:      # ab Kurs, nicht ab Einstieg
+        warn.append("Kurs unter dem Stop, Setup hinfällig" if sp < 0 else
+                    f"Kurs direkt am Stop ({_z(sp + 0.0)} %), Setup kurz vor dem Bruch")
     # Bewusst KEIN Depot-Hinweis: top10.json liegt oeffentlich auf Pages und in der
     # Wochenendausgabe ("nie Depotdaten auf oeffentlichen Seiten"). Eigene Positionen
     # zeigt nur der private Teil im Browser (Test test_top10.py::test_nie_depotbezug).
