@@ -43,6 +43,7 @@ WARTEN_UEBERLASTET = (20, 60)
 # nicht. Wie magazin_ki.py 300 s, eine Zeitueberschreitung wird einmal wiederholt.
 ZEITLIMIT = 300
 REGION_THEMA = "Kiel und Schleswig-Holstein"
+REGION_THEMEN = (REGION_THEMA, "Kreis Plön")      # Auswahl der regionalen Lichtblicke
 # Quelle 0 = die Zahlen dieser Ausgabe (Ampel, Wochenbilanz, Leiste, Termine): Sprung auf der Seite
 FAKTEN_QUELLE = {"titel": "Zahlen dieser Ausgabe", "link": "#bilanz", "quelle": "Wochenendausgabe"}
 
@@ -131,7 +132,7 @@ def region_liste(titel, max_n=MAX_REGION):
     aus, gesehen = [], set()
     for m in sorted(titel or [], key=lambda e: e.get("zeit") or "", reverse=True):
         t = (m.get("titel") or "").strip()
-        if m.get("thema") != REGION_THEMA or not t or t.lower() in gesehen:
+        if m.get("thema") not in REGION_THEMEN or not t or t.lower() in gesehen:
             continue
         if not str(m.get("link", "")).startswith("https://"):
             continue

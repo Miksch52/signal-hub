@@ -254,6 +254,16 @@
   .t10 .rang10{font-weight:800;color:var(--primary);width:22px}
   .t10 .nm10{font-size:12px;color:var(--muted)}
   .t10 .chips{margin-top:4px}
+  /* Mindset und Ruhe (seit 2026-12-22) */
+  .impuls h2{font-family:Georgia,serif;font-size:21px;line-height:1.25;margin:4px 0 8px;font-weight:700}
+  .impuls p{margin:0 0 8px;font-size:15px;line-height:1.5;max-width:68ch}
+  .impuls ol{margin:0 0 8px;padding-left:22px;font-size:15px;line-height:1.55}
+  .notizfeld textarea{display:block;width:100%;box-sizing:border-box;min-height:130px;margin:6px 0;padding:10px;font:inherit;font-size:16px;
+                      color:var(--txt);background:var(--bg);border:1px solid var(--line);border-radius:9px}
+  .notizfeld button{min-height:44px;padding:0 16px;border-radius:9px;border:1px solid var(--primary);background:transparent;
+                    color:var(--primary);font:inherit;font-weight:600;cursor:pointer}
+  .notizfeld summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--primary);font-weight:600;font-size:14px}
+  @media print{ .notizfeld{display:none} }
   /* Teil 3: privater Teil - nur im Browser mit Gist-Token, nie in Datei oder PDF */
   .privat{border:1.5px dashed var(--primary)}
   .privat .eyebrow{color:var(--primary)}
@@ -582,13 +592,14 @@ function leitartikelHtml(d){
 }
 
 // Anreisser auf dem Deckblatt: je eine Schlagzeile aus dem Thementeil (nur Titel, wie im Buch 2)
-const ANREISSER = ['Politik Deutschland', 'Kiel und Schleswig-Holstein', 'Lichtblicke'];
+const ANREISSER = ['Politik Deutschland', 'Kiel und Schleswig-Holstein', 'Kreis Plön', 'Lichtblicke'];
 function anreisserHtml(d){
   const th = (d.themen || {}).themen || {};
   const z = ANREISSER.map(k => [k, (th[k] || [])[0]]).filter(([, m]) => m && m.titel);
   if(!z.length) return '';
   return '<section class="karte"><div class="eyebrow">Außerdem in dieser Ausgabe</div><ul class="anreisser">' +
     z.map(([k, m]) => `<li><small>${esc(k === 'Lichtblicke' ? '🌤 Lichtblick' : k)}</small>${esc(m.titel)}</li>`).join('') +
+    ((d.impulse || {}).mindset ? `<li><small>🧭 Mindset der Woche</small>${esc(d.impulse.mindset.titel)}</li>` : '') +
     '</ul></section>';
 }
 
@@ -622,6 +633,7 @@ function top10Html(d){
 
 // Inhaltsverzeichnis in zwei Buechern. Nur Rubriken mit Inhalt; "Mein Teil"
 // haengt ladePrivat() erst nach erfolgreichem Laden in Buch 1 ein.
+const REGION_THEMEN = ['Kiel und Schleswig-Holstein', 'Kreis Plön', 'Wirtschaft im Norden'];
 function buecher(d){
   const th = (d.themen || {}).themen || {};
   return [
@@ -634,9 +646,11 @@ function buecher(d){
       ['trichter', 'Der Trichter', (d.trichter || []).length], ['top10', 'Top 10 nach Minervini', (d.top10 || {}).liste?.length],
       ['kandidaten', 'Kandidaten', 1], ['system', 'System-Stand', 1]]],
     ['zwei', 'Buch 2', 'Themen der Woche', [
-      ['themen', 'Aus Deutschland und der Welt', Object.keys(th).filter(k => k !== 'Lichtblicke').length],
+      ['region', 'Aus Kiel, Kreis Plön und dem Land', REGION_THEMEN.some(k => (th[k] || []).length)],
+      ['themen', 'Aus Deutschland und der Welt', Object.keys(th).filter(k => k !== 'Lichtblicke' && !REGION_THEMEN.includes(k)).length],
       ['aufzug', 'Aufzugsbranche', Object.keys(th).length],
       ['lichtblicke', 'Lichtblicke fürs Mindset', (th.Lichtblicke || []).length + (d.region_lichtblicke || []).length],
+      ['mindset', 'Mindset der Woche', (d.impulse || {}).mindset], ['ruhe', 'Ruhe finden', (d.impulse || {}).ruhe],
       ['wetter', 'Wetter', ((d.wetter || {}).tage || []).length]]]];
 }
 function inhaltHtml(d){
@@ -649,7 +663,7 @@ function inhaltHtml(d){
 }
 function buchkopfHtml(d, id){
   const b = buecher(d).find(x => x[0] === id);
-  const zeile = {eins:'Was für den Handel zählt', zwei:'Nachrichten, Lichtblicke und Wetter'}[id];
+  const zeile = {eins:'Was für den Handel zählt', zwei:'Region, Lichtblicke, Mindset und Ruhe'}[id];
   return `<div class="buchkopf ${id}" id="buch-${id}"><small>${b[1]}</small><b>${b[2]}</b><span>${zeile}</span></div>`;
 }
 
@@ -844,8 +858,8 @@ function meldungsBlock(thema, liste){
 }
 function themenHtml(d){
   const t = d.themen;
-  const alle = Object.entries((t || {}).themen || {}).filter(([k]) => k !== 'Lichtblicke');
-  if(!alle.length) return '';
+  const alle = Object.entries((t || {}).themen || {}).filter(([k]) => k !== 'Lichtblicke' && !REGION_THEMEN.includes(k));
+  if(!alle.length && !((t || {}).themen || {}).Lichtblicke && !(d.region_lichtblicke || []).length) return '';
   const licht = ((t.themen || {}).Lichtblicke || []);
   return '<section class="karte" id="themen"><div class="eyebrow">Aus Deutschland und der Welt</div><div class="sektoren">' +
     alle.map(([k, l]) => meldungsBlock(k, l)).join('') + '<div id="aufzug">' + meldungsBlock('Aufzugsbranche', d.aufzug || []) + '</div>' +
@@ -854,9 +868,29 @@ function themenHtml(d){
       ((d.region_lichtblicke || []).length ? meldungsBlock('🌤 Lichtblicke aus der Region', d.region_lichtblicke) : '') + '</div></div>' : '') +
     '<div class="fremd">Schlagzeilen fremder Redaktionen aus deren RSS-Feeds, nur Titel mit Link; keine eigene Einschätzung. ' +
     'Politik bewusst aus mehreren Häusern (tagesschau, FAZ, WELT). Aufzugsbranche per Stichwort (Kone, Otis, Schindler, TK Elevator) ' +
-    'aus allen Schlagzeilen der Woche. Lichtblicke aus Quellen, die nur gute Nachrichten bringen; die aus der Region wählt eine KI aus den Kieler Meldungen aus (Originaltitel, kein KI-Text).</div>' +
+    'aus allen Schlagzeilen der Woche. Lichtblicke aus Quellen, die nur gute Nachrichten bringen; die aus der Region wählt eine KI aus den Regionalmeldungen aus (Originaltitel, kein KI-Text).</div>' +
     ((t.fehlgeschlagen || []).length ? `<div class="hinweis">Nicht erreichbar: ${t.fehlgeschlagen.map(esc).join(', ')}</div>` : '') +
     '</section>';
+}
+// Seit 2026-12-22: Region als eigene Rubrik vorn in Buch 2
+function regionHtml(d){
+  const th = (d.themen || {}).themen || {};
+  const da = REGION_THEMEN.filter(k => (th[k] || []).length);
+  if(!da.length) return '';
+  return '<section class="karte" id="region"><div class="eyebrow">⚓ Aus Kiel, Kreis Plön und dem Land</div><div class="sektoren">' +
+    da.map(k => meldungsBlock(k, th[k])).join('') +
+    '</div><div class="fremd">Nur Titel mit Link aus den RSS-Feeds von NDR, shz und Kieler Nachrichten (dort teils nur mit Abo lesbar). ' +
+    'Wirtschaft im Norden per Stichwort und Ort ausgewählt, Meldungen können doppelt stehen.</div></section>';
+}
+// Mindset und Ruhe: fester Vorrat aus src/wochen_impulse.py, wechselt je Kalenderwoche, ohne KI
+const impulsQuelle = x => `<div class="quelle"><span>Quelle, sinngemäß:</span><a href="${esc(x.link)}" target="_blank" rel="noopener noreferrer">${esc(x.quelle)}</a></div>`;
+function impulseHtml(d){
+  const m = (d.impulse || {}).mindset, r = (d.impulse || {}).ruhe;
+  return (m ? `<section class="karte impuls" id="mindset"><div class="eyebrow">🧭 Mindset der Woche · ${esc(m.wer)}</div>` +
+      `<h2>${esc(m.titel)}</h2><p>${esc(m.kern)}</p><p><b>Diese Woche:</b> ${esc(m.schritt)}</p>` +
+      `<p><b>Beim Handeln:</b> ${esc(m.handel)}</p>${impulsQuelle(m)}</section>` : '') +
+    (r ? `<section class="karte impuls" id="ruhe"><div class="eyebrow">${esc(r.symbol)} Ruhe finden · ${esc(r.dauer)}</div>` +
+      `<h2>${esc(r.titel)}</h2><ol>${(r.schritte || []).map(s => `<li>${esc(s)}</li>`).join('')}</ol><p class="hinweis">${esc(r.wirkung)}</p>${impulsQuelle(r)}</section>` : '');
 }
 function wetterHtml(d){
   const w = d.wetter;
@@ -908,7 +942,7 @@ async function ladeDossier(){
     : '<section class="karte"><div class="eyebrow">Kandidaten</div><div class="hinweis">Diese Woche hat keine Aktie die ' +
       'Top-Setup-Schwelle erreicht. Das ist ein Ergebnis, kein Fehler.</div></section>') + '</section>';
 
-  const buch2 = themenHtml(d) + wetterHtml(d);
+  const buch2 = regionHtml(d) + themenHtml(d) + impulseHtml(d) + wetterHtml(d);
   $('#inhalt').innerHTML = kopfHtml(d) +
     buchkopfHtml(d, 'eins') + leitartikelHtml(d) + bilanzHtml(d) + marktlageHtml(d) +
     '<section class="karte privat" id="privat" hidden></section>' +
@@ -1043,6 +1077,46 @@ async function pStufe2(G, g){
     return Array.isArray(l.ticker) ? l.ticker : [];
   }catch(e){ return []; }
 }
+// Seit 2026-12-22: eigene Notizen (Lange, Robbins, Minervini ...), eine je Zeile.
+// Liegen NUR im Daten-Gist (privat-impulse.daten.json, Dokument notizen/aktuell),
+// jede Woche erscheint eine andere. Einzige Stelle dieser Seite, die schreibt,
+// und nur auf Knopfdruck; andere Dateien des Gists bleiben unberuehrt.
+const NOTIZ_DATEI = 'privat-impulse.daten.json';
+const notizZeilen = t => String(t || '').split('\n').map(z => z.trim()).filter(Boolean).slice(0, 60).map(z => z.slice(0, 400));
+function wochenZahl(kw){          // fortlaufend ueber den Jahreswechsel, wie wochen_impulse.wochen_nummer
+  const m = /^(\d{4})-KW(\d{2})$/.exec(kw || '');
+  if(!m) return 0;
+  const t4 = Date.UTC(+m[1], 0, 4), wt = (new Date(t4).getUTCDay() + 6) % 7;
+  return Math.round((t4 - wt * 864e5) / 6048e5) + (+m[2] - 1);
+}
+function pNotiz(d, liste){
+  const n = liste.length ? liste[wochenZahl(d.kw) % liste.length] : '';
+  return '<h3>Mein eigener Gedanke der Woche</h3>' + (n ? `<blockquote>${esc(n)}</blockquote>`
+      : '<div class="hinweis">Noch keine eigenen Notizen. Fünf bis zehn Sätze von Lange, Robbins oder dir selbst reichen für den Anfang.</div>') +
+    `<details class="notizfeld"><summary>Notizen ${liste.length ? 'bearbeiten (' + liste.length + ')' : 'anlegen'}</summary>` +
+    '<label for="notiz-text" class="hinweis">Eine Notiz je Zeile. Nur in deinem privaten Gist, nie in der öffentlichen Ausgabe.</label>' +
+    `<textarea id="notiz-text">${esc(liste.join('\n'))}</textarea><button type="button" id="notiz-speichern">Speichern</button>` +
+    '<div class="hinweis" id="notiz-meldung" role="status"></div></details>';
+}
+async function pNotizSpeicher(G, g){
+  const roh = await G.dateiInhalt(g.files[NOTIZ_DATEI]);
+  const start = roh ? (JSON.parse(roh).docs || {}) : {};   // unlesbar -> Fehler, nie leer ueberschreiben
+  return G.Speicher(g.id, NOTIZ_DATEI, start);
+}
+function notizBinden(d, sp){
+  const knopf = document.getElementById('notiz-speichern');
+  if(!knopf) return;
+  knopf.onclick = () => {
+    const liste = notizZeilen(document.getElementById('notiz-text').value);
+    const meldung = document.getElementById('notiz-meldung');
+    knopf.disabled = true; meldung.textContent = 'Speichert …';
+    sp.doc('notizen/aktuell').set({liste, stand:new Date().toISOString()}).then(() => {
+      document.getElementById('p-notiz').innerHTML = pNotiz(d, liste); notizBinden(d, sp);
+      document.getElementById('notiz-meldung').textContent = '';
+      document.querySelector('#p-notiz .notizfeld summary').textContent = `Gespeichert: ${liste.length} Notizen`;
+    }, () => { knopf.disabled = false; meldung.textContent = 'Nicht gespeichert, keine Verbindung zum Gist. Dein Text bleibt hier stehen.'; });
+  };
+}
 async function ladePrivat(d){
   const host = document.getElementById('privat');
   const G = window.MtsGist;
@@ -1063,9 +1137,16 @@ async function ladePrivat(d){
     let p = {}; try{ p = JSON.parse(await G.dateiInhalt(g.files[G.HAUPTDATEI]) || '{}'); }catch(e){}
     const daten = p.data || p;
     const stufe2 = await pStufe2(G, g);
+    let sp = null, notizen = [];
+    try{ sp = await pNotizSpeicher(G, g);
+      const l = ((await sp.doc('notizen/aktuell').get()).data() || {}).liste;
+      notizen = Array.isArray(l) ? l.map(String) : [];
+    }catch(e){ sp = null; }
     host.innerHTML = kopf + pPositionen(d, daten.trades) + pFokus(d, daten.watchlist, daten.planned) +
       pWatchlistTermine(d, stufe2, daten) + pZitate(d, lex) +
-      `<div class="hinweis">Nur gelesen, nichts wird geändert. ${mehr('../heute.html', 'Zur Fokus-Ansicht Heute')}</div>`;
+      (sp ? `<div id="p-notiz">${pNotiz(d, notizen)}</div>` : '<div class="hinweis">Eigene Notizen gerade nicht lesbar.</div>') +
+      `<div class="hinweis">Nur gelesen, bis auf deine Notizen auf Knopfdruck. ${mehr('../heute.html', 'Zur Fokus-Ansicht Heute')}</div>`;
+    if(sp) notizBinden(d, sp);
     const ol = document.querySelector('.toc [data-buch="eins"] ol');
     if(ol && !ol.querySelector('a[href="#privat"]')){
       const li = document.createElement('li'), a = document.createElement('a');

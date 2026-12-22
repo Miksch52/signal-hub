@@ -47,6 +47,7 @@ from zoneinfo import ZoneInfo
 
 import termin_kalender
 import wochen_themen
+import wochen_impulse
 import leitartikel
 
 HIER = os.path.dirname(os.path.abspath(__file__))       # .../Signal-Hub/src
@@ -624,6 +625,7 @@ def baue_dossier(d, vorwoche=None, jetzt=None, warn_tage=EARNINGS_WARN_TAGE_STAN
         "wetter": wetter,
         "leitartikel": None,          # setzt main() nach dem Aufbau (leitartikel.py)
         "region_lichtblicke": [],
+        "impulse": wochen_impulse.impulse(kalenderwoche(d, jetzt)),
         "im_gespraech": im_gespraech,
         "narrative": narrative,
         "kandidaten": kands,

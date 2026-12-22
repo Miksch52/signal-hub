@@ -72,8 +72,12 @@ def zerlege(xml_bytes, thema, quelle, jetzt, tage=TAGE):
         if not titel or not link.startswith("https://"):
             continue
         zeit = None
+        roh = (it.findtext("pubDate") or "").strip()
         try:
-            zeit = parsedate_to_datetime(it.findtext("pubDate") or "")
+            try:
+                zeit = parsedate_to_datetime(roh)
+            except (TypeError, ValueError):    # shz liefert ISO statt RFC 822 (seit 2026-12-22)
+                zeit = datetime.fromisoformat(roh.replace("Z", "+00:00"))
             if zeit.tzinfo is None:
                 zeit = zeit.replace(tzinfo=timezone.utc)
         except (TypeError, ValueError):
