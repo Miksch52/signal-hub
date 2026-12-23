@@ -265,3 +265,16 @@ def test_fehlender_kursspeicher_ist_kein_absturz(tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("KURSSPEICHER_DIR", raising=False)
     st.evaluate(heute=tag(30))
     assert "Kursspeicher nicht lesbar" in capsys.readouterr().out and not (tmp_path / "ar.json").exists()
+
+
+def test_seite_filtert_nach_genau_den_status_des_moduls():
+    """Der Statusfilter (seit 2026-12-23) baut seine Knoepfe aus STATUS der Seite."""
+    import re
+    basis = os.path.join(os.path.dirname(__file__), "..")
+    with open(os.path.join(basis, "staerkste.html"), encoding="utf-8") as f:
+        seite = f.read()
+    with open(os.path.join(basis, "src", "staerkste.py"), encoding="utf-8") as f:
+        funktion = re.search(r"def status\w*\(.*?(?=\ndef )", f.read(), re.S).group(0)
+    knoepfe = set(re.findall(r"(\w+):'", re.search(r"const STATUS=\{(.*?)\};", seite).group(1)))
+    assert knoepfe == set(re.findall(r'(?:return|else) "(\w+)"', funktion))
+    assert "Object.entries(STATUS)" in seite
