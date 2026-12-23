@@ -66,6 +66,13 @@ def test_baue_vorrang_und_felder():
     assert z["AAA"]["tt"] == 8 and z["AAA"]["l"] == 1
 
 
+def test_abstand_zu_gd20_und_gd200():
+    z = {x["s"]: x for x in universum.baue([_zeile("AAA", sma20=88.0, sma200=125.0), _zeile("BBB")],
+                                           {}, {}, {}, scorer.fremdtext)}
+    assert (z["AAA"]["v20"], z["AAA"]["v200"]) == (25.0, -12.0)
+    assert z["BBB"]["v20"] is None and z["BBB"]["v200"] is None      # alter Scan ohne die Felder
+
+
 def test_branchengruppe_vereint_yahoo_und_nasdaq():
     g = universum.branchengruppe
     # dieselbe Branche aus beiden Taxonomien -> eine Gruppe

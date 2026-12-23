@@ -540,6 +540,9 @@ def baue(ts_zeilen, m360, signalhub, profile, fremdtext, crv_werte=None,
         branche = sh.get("branche") or pr.get("branche") or nq.get("branche")
         preis, sma50 = _zahl(r.get("price"), 2), _zahl(r.get("sma50"), 2)
         v50 = _zahl((preis / sma50 - 1) * 100) if preis and sma50 else None
+        # GD 20/200 liefert der Trend-Screener seit 2026-12-23, davor None = unbekannt
+        v20, v200 = (_zahl((preis / gd - 1) * 100) if preis and gd else None
+                     for gd in (_zahl(r.get("sma20"), 2), _zahl(r.get("sma200"), 2)))
         tv = tv_symbol(sym, markt)
         zeilen.append({
             "s": sym, "m": markt,
@@ -554,7 +557,7 @@ def baue(ts_zeilen, m360, signalhub, profile, fremdtext, crv_werte=None,
             "vcp": 1 if r.get("vcp") else 0,
             "ms": _zahl(r.get("mscore"), 0),
             "p": preis, "h": _zahl(r.get("below_high")),
-            "t": _zahl(r.get("above_low")), "v50": v50, "tv": tv,
+            "t": _zahl(r.get("above_low")), "v50": v50, "v20": v20, "v200": v200, "tv": tv,
             **crv_fuer(sym, r, crv_werte),
         })
     return zeilen

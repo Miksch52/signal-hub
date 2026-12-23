@@ -147,6 +147,9 @@ def _zeile(z, sig, pv):
         "s": z["s"], "ticker": (sig or {}).get("ticker") or z["s"],
         "n": z.get("n") or (sig or {}).get("name"), "branche": z.get("bg") or z.get("b"),
         "rs": int(z["rs"]), "status": status(sig, pv or None, v50), "v50": v50,
+        # reine Anzeige wie im Stufe-2-Monitor (seit 2026-12-23), ohne Einfluss auf Rang und Status
+        "tt": z.get("tt"), "kurs": _zahl(z.get("p")), "unter_hoch": _zahl(z.get("h")), "ueber_tief": _zahl(z.get("t")),
+        "v20": _zahl(z.get("v20")), "v200": _zahl(z.get("v200")),
         "pflicht_ok": bool(sig and pv and not top10.pruefe(sig, pv)),
         "pivot_status": pv.get("pivot_status"), "pivot": _zahl(pv.get("pivot")),
         "stop": _zahl(pv.get("stop")), "stop_pct": _zahl(pv.get("stop_pct")),
