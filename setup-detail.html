@@ -555,6 +555,8 @@
 <script src="/assets/depot-markierung.js" onerror="void 0"></script>
 <!-- Euro neben den Börsenkursen der Preisleiter (seit 2026-12-13) -->
 <script src="/assets/waehrung.js" onerror="void 0"></script>
+<script src="/assets/risiko.js" onerror="void 0"></script>
+<script src="/assets/hebel.js" onerror="void 0"></script>
 </head>
 <body>
 <header>
@@ -3168,82 +3170,9 @@ function skFundamental(fx){
   skZeichne();
 }
 
-// --- HEBEL-KERN: Anfang (reine Rechnung, Test: tests/test-hebel-rechner.js) ---
-// Turbos und Knock-outs, nur long. Papierkurs = (Basiswert − Basispreis) ×
-// Bezugsverhältnis ÷ Wechselkurs. Ohne Aufgeld, Spread und Finanzierungskosten;
-// Optionsscheine und Faktor-Zertifikate folgen einer anderen Formel.
-// Reine Anzeige, geht in keinen Score und kein Setup ein (seit 2026-12-13).
-const HB_PUFFER = 1;            // Knock-out mindestens einen weiteren Stop-Abstand unter dem Stop (Risikoentscheidung)
-const HB_PUFFER_PCT = 5;        // … und mindestens 5 % des Einstiegs: bei engen Stops reicht sonst eine normale Tagesbewegung
-const HB_RISIKO_EUR = 300;      // 1R wie MTS_KC_R_EUR der Hauptapp
-
-function hbZahl(text){
-  let s = String(text ?? '').trim().replace(/[\s€$]/g, '');
-  if(s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
-  const v = /^\d*\.?\d+$/.test(s) ? parseFloat(s) : NaN;
-  return v > 0 ? v : null;
-}
-// „0,1“, „10:1“, „1:10“ und „10“ meinen dasselbe: zehn Papiere je Aktie.
-function hbVerhaeltnis(text){
-  const t = String(text ?? '').split(/[:/]/);
-  if(t.length === 2){ const a = hbZahl(t[0]), b = hbZahl(t[1]); return a && b ? Math.min(a, b) / Math.max(a, b) : null; }
-  const v = hbZahl(text);
-  return v == null ? null : v > 1 ? 1/v : v;
-}
-// Was der onvista-Name hergibt: Richtung, Mini oder Turbo, Basispreis am Ende.
-// „0271“ u. Ä. sind Laufnummern, keine Preise.
-function hbName(name){
-  const n = String(name || '');
-  const m = n.match(/(?:^|\s)((?:[1-9]\d*|0)(?:[.,]\d+)?)\s*$/);
-  return {
-    short: /\b(short|put|bear|turbop|minis|minibe)\b/i.test(n),
-    mini: /\bmini/i.test(n),
-    fremd: /\bfaktor|\bfactor|discount|bonus|optionsschein/i.test(n),
-    basis: m ? hbZahl(m[1]) : null,
-  };
-}
-// Bezugsverhältnis aus dem Papierkurs: nur Zehnerpotenzen, nur wenn es klar passt.
-function hbVerhaeltnisAus(kurs, basis, preis, fx){
-  if(!(kurs > basis) || !(preis > 0) || !(fx > 0)) return null;
-  const roh = preis * fx / (kurs - basis);
-  const b = [1, .1, .01, .001].find(x => roh / x > .6 && roh / x < 1.8);
-  return b ?? null;
-}
-// Höchste Knock-out-Schwelle, die noch genug Luft unter dem Stop lässt.
-function hbKoMax(entry, stop){ return stop - Math.max(HB_PUFFER * (entry - stop), HB_PUFFER_PCT/100 * entry); }
-// Suchzettel: höchste vertretbare Knock-out-Schwelle und was daraus folgt.
-function hbSuche(e){
-  const abstand = e.entry - e.stop;
-  if(!(e.stop > 0) || !(abstand > 0)) return null;
-  const koMax = hbKoMax(e.entry, e.stop);
-  if(!(koMax > 0)) return null;
-  const hebelMax = e.entry / (e.entry - koMax), pct = abstand / e.entry;
-  const zeile = (h, max) => ({hebel: h, max: !!max, ko: e.entry * (1 - 1/h), verlustPct: h * pct * 100, einsatz: e.risiko / (h * pct)});
-  return {koMax, hebelMax, zeilen: [2, 3, 5].filter(h => h < hebelMax * .95).map(h => zeile(h)).concat(zeile(hebelMax, true))};
-}
-// e = {entry, stop, ziel, basis, ko, bv, risiko, fx} – Kurse in Börsenwährung, fx = Einheiten je Euro
-function hbRechne(e){
-  if(!(e.entry > 0) || !(e.stop > 0) || e.stop >= e.entry) return {fehler: 'Erst oben Einstieg und Stop eintragen (Stop unter dem Einstieg).'};
-  if(!(e.fx > 0)) return {fehler: 'Kein Wechselkurs verfügbar, deshalb keine Papierkurse.'};
-  if(!(e.basis > 0) || !(e.bv > 0)) return {fehler: ''};
-  const ko = e.ko > 0 ? e.ko : e.basis;
-  if(e.basis >= e.entry) return {fehler: 'Der Basispreis liegt nicht unter dem Einstieg. Das ist kein Long-Papier oder es ist beim Einstieg schon ausgeknockt.'};
-  if(ko < e.basis) return {fehler: 'Die Knock-out-Schwelle liegt bei Long-Papieren nie unter dem Basispreis.'};
-  if(ko >= e.entry) return {fehler: 'Die Knock-out-Schwelle liegt nicht unter dem Einstieg, das Papier wäre dort schon wertlos.'};
-  const preis = x => x > 0 ? (x <= ko ? 0 : (x - e.basis) * e.bv / e.fx) : null;
-  const p = {entry: preis(e.entry), stop: preis(e.stop), ziel: preis(e.ziel)};
-  const verlust = p.entry - p.stop;
-  const stueck = e.risiko > 0 ? Math.floor(e.risiko / verlust + 1e-9) : 0;
-  return {
-    preise: p, ko, hebel: e.entry / (e.entry - e.basis),
-    stopPct: -verlust / p.entry * 100, zielPct: p.ziel == null ? null : (p.ziel / p.entry - 1) * 100,
-    stueck, einsatz: stueck * p.entry, risiko: stueck * verlust,
-    aktien: Math.floor(e.risiko * e.fx / (e.entry - e.stop) + 1e-9),
-    // rot: Knock-out vor dem Stop. Gerechnet wird dann mit Totalverlust.
-    stufe: e.stop <= ko ? 'rot' : ko > hbKoMax(e.entry, e.stop) * (1 + 1e-9) ? 'gelb' : 'gruen',
-  };
-}
-// --- HEBEL-KERN: Ende ---
+// Rechenkern der Hebelpapiere: /assets/hebel.js (geteilt mit dem Kandidaten-Scanner
+// der Hauptapp), Risiko je Trade: /assets/risiko.js (Werte aus dem Trade Planner).
+const { hbZahl, hbVerhaeltnis, hbName, hbVerhaeltnisAus, hbSuche, hbRechne } = window.MTSHebel || {};
 
 let HB = null;   // {mini} zum geladenen Papier
 function hbWert(id){ const el = document.getElementById(id); return el ? el.value : ''; }
@@ -3331,17 +3260,32 @@ async function hbLaden(){
   sag(teile.join(' '));
   hbZeichne();
 }
-function hbRisiko(){
-  try { localStorage.setItem('mtsHebelRisiko', hbWert('hb-risiko')); } catch(e) {}
+// Risiko je Trade wie im Trade Planner: Prozentsätze des gewählten Depots auf den
+// aktuellen Depotstand (assets/risiko.js). Ohne Daten der Hauptapp auf diesem
+// Gerät bleibt das Feld leer, geraten wird kein Betrag.
+function hbBudget(depotId){
+  const R = window.MTSRisiko, d = R && R.lade();
+  return d ? Math.round(R.groesse({...R.grenzen(d, depotId), entry: 1, stop: 1, faktor: R.daempfung(d) * (SK && SK.t.minervini_5080 ? .5 : 1)}).budget) || null : null;
+}
+function hbDepot(){
+  const id = hbWert('hb-depot');
+  try { localStorage.setItem('mtsRisikoDepot', id); } catch(e) {}
+  document.getElementById('hb-risiko').value = hbBudget(id) || '';
   hbZeichne();
 }
 function hbBlock(){
-  let risiko = null;
-  try { risiko = hbZahl(localStorage.getItem('mtsHebelRisiko')); } catch(e) {}
+  if(!window.MTSHebel) return '';
+  const R = window.MTSRisiko, daten = R && R.lade(), depots = daten ? R.depots(daten) : [];
+  let wahl = '';
+  try { wahl = localStorage.getItem('mtsRisikoDepot') || ''; } catch(e) {}
+  if(!depots.some(d => d.id === wahl)) wahl = depots.length ? depots[0].id : '';
+  const risiko = hbBudget(wahl);
   HB = null;
   return `<details class="hb" id="hb">
       <summary><span><b>Als Hebelpapier</b> Suchzettel und Rechner für Turbos und Knock-outs</span><span class="chev">▾</span></summary>
-      <div class="sk-ein"><label>Risiko bis zum Stop (€)<input id="hb-risiko" inputmode="decimal" value="${risiko || HB_RISIKO_EUR}" oninput="hbRisiko()"></label></div>
+      <div class="sk-ein">${depots.length ? `<label>Depot<select id="hb-depot" onchange="hbDepot()">${depots.map(d => `<option value="${esc(d.id)}"${d.id === wahl ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select></label>` : ''}
+        <label>Risiko bis zum Stop (€)<input id="hb-risiko" inputmode="decimal" value="${risiko || ''}" oninput="hbZeichne()"></label></div>
+      <div class="sk-quelle">${risiko ? 'Betrag aus deinen Limits im Trade Planner, hier nur für diese Rechnung änderbar.' : 'Auf diesem Gerät liegen keine Depotdaten der Hauptapp, bitte das Risiko eintragen.'}</div>
       <div class="hb-teile">
         <div><div class="sk-titel">1 · Wonach suchen</div><div id="hb-suche"></div></div>
         <div><div class="sk-titel">2 · Papier durchrechnen</div>

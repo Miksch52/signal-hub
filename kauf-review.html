@@ -51,11 +51,8 @@
   .krbar input{width:88px;padding:8px 9px;border:1px solid var(--line);border-radius:8px;
                font-size:13px;color:var(--txt);background:var(--bg2);min-height:36px}
   .krbar .note{width:100%;font-size:11px;color:var(--muted2);margin-top:2px}
-  .krbar .presets{display:flex;gap:6px;flex-wrap:wrap;width:100%}
-  .krbar .presets button{min-height:44px;min-width:44px;padding:0 12px;border-radius:10px;
-               border:1px solid var(--line);background:var(--bg2);color:var(--txt);
-               font-size:13px;font-weight:600;cursor:pointer;font-variant-numeric:tabular-nums}
-  .krbar .presets button.aktiv{background:var(--teal-dim);border-color:var(--primary);color:var(--primary)}
+  .krbar select{padding:8px 9px;border:1px solid var(--line);border-radius:8px;max-width:220px;
+               font-size:13px;color:var(--txt);background:var(--bg2);min-height:44px}
 
   .card{background:var(--card);border:1px solid var(--line);border-radius:16px;
         padding:20px;box-shadow:var(--shadow-lg);flex:1;display:flex;flex-direction:column;
@@ -181,6 +178,7 @@
 <script src="/assets/gist-speicher.js" onerror="void 0"></script>
 <script src="/assets/depot-markierung.js" onerror="void 0"></script>
 <script src="/assets/waehrung.js" onerror="void 0"></script>
+<script src="/assets/risiko.js" onerror="void 0"></script>
 </head>
 <body>
 <header>
@@ -220,8 +218,7 @@ function ladeFehlgeschlagen() { ladefehler = true; }
 <script src="data/top_setups.js" onerror="ladeFehlgeschlagen()"></script>
 <script>
 const enc = encodeURIComponent;
-const WARN = 10;
-const KAPITAL_PRESETS = [3000, 5000, 10000, 15000];   // Schnellwahl, Feld bleibt frei editierbar   // Earnings-Warnfenster, konsistent zu index.html/Signal-Hub warnTage()
+const WARN = 10;   // Earnings-Warnfenster, konsistent zu index.html/Signal-Hub warnTage()
 const IST_STANDALONE_PWA = window.matchMedia('(display-mode: standalone)').matches;
 
 const TT_LABELS = {
@@ -250,17 +247,17 @@ const SETUP_EINSTIEG_HINWEIS = {
   'Sektor-Rotation': 'Einstieg am eigenen Auslöser der Aktie, Stop unter der letzten Basis',
 };
 
-function groesseAus(kapital, risikoPct, entry, stop, setup) {
-  if (!(kapital > 0) || !(risikoPct > 0) || !(entry > 0) || !(stop > 0) || stop >= entry) return null;
-  const faktor = SETUP_RISIKO_FAKTOR[setup] || 1;
-  const abstand = entry - stop;
-  const stueck = Math.floor((kapital * risikoPct * faktor / 100) / abstand);
+// g = Grenzen aus dem Trade Planner (krGrenzen), Rechnung in assets/risiko.js
+function groesseAus(g, entry, stop, setup) {
+  if (!g || !(g.depotKonto > 0) || !(g.depotPct > 0) || !(entry > 0) || !(stop > 0) || stop >= entry) return null;
+  const setupFaktor = SETUP_RISIKO_FAKTOR[setup] || 1;
+  const { stueck, gedeckelt } = MTSRisiko.groesse({ ...g, entry, stop, faktor: setupFaktor * (g.daempfung ?? 1) });
   if (stueck <= 0) return null;
-  return { stueck, positionswert: stueck * entry, risikoEUR: stueck * abstand, faktor };
+  return { stueck, positionswert: stueck * entry, risikoEUR: stueck * (entry - stop), faktor: setupFaktor, gedeckelt, gap80: !!g.gap80 };
 }
 
-// e = { regime, setup, entry, stop, kapital, risiko, entryEur, stopEur } ->
-// entry/stop sind Börsenkurse, das Kapital ist Euro: die Größe rechnet mit den
+// e = { regime, setup, entry, stop, grenzen, entryEur, stopEur } ->
+// entry/stop sind Börsenkurse, die Depotstände Euro: die Größe rechnet mit den
 // Euro-Werten (seit 2026-12-13); null heißt „nicht umrechenbar“.
 // { punkte, urteil, stufe, groesse }
 function pruefeEigenKauf(e) {
@@ -272,7 +269,7 @@ function pruefeEigenKauf(e) {
   else if (r.ampel === 'rot' && SETUP_ROT_NUR_WARNUNG.includes(setup))
     p('warnung', 'Marktampel', `ROT – bei ${setup} erlaubt, aber nur mit halbem Risiko und hartem Stop`);
   else if (r.ampel === 'rot') p('stop', 'Marktampel', 'ROT – eigene Regel: bei Rot keine Käufe');
-  else if (r.ampel === 'gelb') p('warnung', 'Marktampel', 'GELB – nur reduziert/selektiv');
+  else if (r.ampel === 'gelb') p('warnung', 'Marktampel', 'GELB – kein bestätigter Aufwärtstrend. Risiko im Trade Planner senken?');
   else if (r.sentiment_warnung) p('warnung', 'Marktampel', 'grün, aber Sentiment-Warnung (Distribution Days)');
   else p('ok', 'Marktampel', 'grün');
 
@@ -287,12 +284,13 @@ function pruefeEigenKauf(e) {
   }
 
   const euro = e.entryEur !== undefined;
-  const g = groesseAus(e.kapital, e.risiko, euro ? e.entryEur : e.entry, euro ? e.stopEur : e.stop, setup);
+  const g = groesseAus(e.grenzen, euro ? e.entryEur : e.entry, euro ? e.stopEur : e.stop, setup);
   if (euro && e.entryEur === null && e.entry > 0) p('warnung', 'Positionsgröße', 'Währung oder Wechselkurs nicht verfügbar – in Euro selbst rechnen');
   else if (g) p('ok', 'Positionsgröße', `${g.stueck} Stück ≈ ${Math.round(g.positionswert)} €, Risiko ${Math.round(g.risikoEUR)} €`
-    + (g.faktor < 1 ? ` – halbes Risiko für ${setup}` : ''));
+    + (g.faktor < 1 ? ` – halbes Risiko für ${setup}` : '') + (g.gap80 ? ' – halbiert nach der 50/80-Regel' : '') + (g.gedeckelt ? ' – begrenzt durch die Höchstgröße je Position' : ''));
   else if (e.entry > 0 && e.stop > 0 && e.stop < e.entry)
-    p('warnung', 'Positionsgröße', e.kapital > 0 && e.risiko > 0 ? 'Risiko-Budget reicht nicht für 1 Stück' : 'Kapital und Risiko-% eintragen');
+    p('warnung', 'Positionsgröße', !(e.grenzen && e.grenzen.depotKonto > 0 && e.grenzen.depotPct > 0) ? 'Kapital und Risiko-% eintragen'
+      : e.grenzen.daempfung === 0 ? 'Verluststopp aktiv – derzeit keine neuen Positionen' : 'Risiko-Budget reicht nicht für 1 Stück');
 
   if (SETUP_WEITERE.includes(setup)) p('ok', 'Einstieg', `Pivot-Regel gilt nicht für ${setup}. ${SETUP_EINSTIEG_HINWEIS[setup]}.`);
   else p('warnung', 'Pivot', 'kein Pivot hinterlegt – Einstieg höchstens 5 % über dem Pivot selbst prüfen');
@@ -538,6 +536,7 @@ function speichereSession() {
 function init() {
   const d = window.TOP_SETUPS;
   ladeFokusliste();
+  ladeGap80();
   if (ladefehler || !d || !Array.isArray(d.setups) || !d.setups.length) { zeigeLeer(); return; }
   QUEUE = d.setups.filter(aktivBar);
   GATED_COUNT = d.setups.length - QUEUE.length;
@@ -597,15 +596,68 @@ function checklist(tt) {
   }).join('');
 }
 
-function liesKapitalRisiko() {
-  const kEl = document.getElementById('kr-kapital'), rEl = document.getElementById('kr-risiko');
-  const kapital = kEl ? parseFloat(kEl.value) || 0 : 0;
-  const risiko = rEl ? parseFloat(rEl.value) || 0 : 0;
+// Limits kommen aus dem Trade Planner der Hauptapp (seit 2026-12-23, nur lesen).
+// Kapital und Risiko von Hand gibt es nur, wenn auf diesem Gerät keine Depotdaten
+// liegen. `feld` = Vorsilbe der Eingabefelder: kr (Karten) oder eg (eigener Kauf).
+function krDepotId(depots) {
+  let id = '';
+  try { id = localStorage.getItem('mtsRisikoDepot') || ''; } catch (e) {}
+  return depots.some(d => d.id === id) ? id : (depots[0] || {}).id || '';
+}
+function krGrenzen(feld) {
+  const R = window.MTSRisiko;
+  if (!R) return null;
+  const daten = R.lade();
+  if (daten) return { ...R.grenzen(daten, krDepotId(R.depots(daten))), daempfung: R.daempfung(daten) };
+  const zahl = (id, merker) => {
+    const el = document.getElementById(feld + '-' + id), v = el ? parseFloat(String(el.value).replace(',', '.')) || 0 : 0;
+    try { if (el) localStorage.setItem(merker, v || ''); } catch (e) {}
+    return v;
+  };
+  const kapital = zahl('kapital', 'kaufReviewKapital'), depotPct = zahl('risiko', 'kaufReviewRisiko');
+  return { depotKonto: kapital, gesamtKonto: kapital, depotPct, gesamtPct: null, maxPosPct: 25, daempfung: 1 };
+}
+// Minervini 50/80 (Gap-down unter hohem Volumen): halbe Größe wie im Trade Planner.
+// top_setups.js führt das Feld nicht, deshalb einmal aus den Signaldaten.
+let GAP80 = new Set();
+function mitGap80(g, ticker) {
+  return g && GAP80.has(String(ticker || '').toUpperCase()) ? { ...g, daempfung: (g.daempfung ?? 1) / 2, gap80: true } : g;
+}
+async function ladeGap80() {
   try {
-    localStorage.setItem('kaufReviewKapital', kapital || '');
-    localStorage.setItem('kaufReviewRisiko', risiko || '');
-  } catch (e) {}
-  return { kapital, risiko };
+    const r = await fetch('data/signals_uebersicht.json');
+    if (!r.ok) return;
+    GAP80 = new Set(((await r.json()).treffer || []).filter(t => t.minervini_5080).map(t => String(t.ticker).toUpperCase()));
+    aktualisiereGroesse();
+    aktualisiereEigen();
+  } catch (e) { /* ohne Signaldaten wie bisher; die Hauptapp rechnet beim Übernehmen erneut */ }
+}
+function krFelder(feld, beiAenderung) {
+  const R = window.MTSRisiko, daten = R && R.lade();
+  if (daten) {
+    const depots = R.depots(daten), id = krDepotId(depots);
+    return `<label>Depot <select id="${feld}-depot" onchange="setzeRisikoDepot(this.value)">${depots.map(d =>
+      `<option value="${escHtml(d.id)}"${d.id === id ? ' selected' : ''}>${escHtml(d.name)}</option>`).join('')}</select></label>`;
+  }
+  let k = '', r = '';
+  try { k = localStorage.getItem('kaufReviewKapital') || ''; r = localStorage.getItem('kaufReviewRisiko') || ''; } catch (e) {}
+  return `<label>Kapital € <input type="number" id="${feld}-kapital" inputmode="decimal" placeholder="z.B. 20000" value="${escHtml(k)}" oninput="${beiAenderung}"></label>
+      <label>Risiko % <input type="number" id="${feld}-risiko" inputmode="decimal" step="0.1" value="${escHtml(r)}" oninput="${beiAenderung}"></label>`;
+}
+function krHinweis() {
+  const R = window.MTSRisiko, daten = R && R.lade(), z = v => Number(v).toLocaleString('de-DE', { maximumFractionDigits: 2 });
+  if (!daten) return 'Auf diesem Gerät liegen keine Depotdaten der Hauptapp, deshalb Kapital und Risiko von Hand eintragen.';
+  const g = krGrenzen('kr');
+  return `Risiko je Trade ${z(g.depotPct)} % des Depots, höchstens ${z(g.gesamtPct || g.depotPct)} % des Gesamtportfolios. Ändern im Trade Planner der Hauptapp.`
+    + (g.daempfung === 0 ? ' Verluststopp aktiv: derzeit keine neuen Positionen.' : g.daempfung < 1 ? ' Verluststopp aktiv: halbe Größe.' : '');
+}
+function setzeRisikoDepot(id) {
+  try { localStorage.setItem('mtsRisikoDepot', id); } catch (e) {}
+  ['kr-depot', 'eg-depot'].forEach(x => { const el = document.getElementById(x); if (el) el.value = id; });
+  const n = document.getElementById('kr-hinweis');
+  if (n) n.textContent = krHinweis();
+  aktualisiereGroesse();
+  aktualisiereEigen();
 }
 
 // Börsenkurs → Euro (assets/waehrung.js); null, wenn Währung oder Kurs fehlt.
@@ -615,25 +667,26 @@ function inEuro(ticker, wert) {
 }
 
 function berechneGroesse(s) {
-  const { kapital, risiko } = liesKapitalRisiko();
-  return groesseAus(kapital, risiko, inEuro(s.ticker, s.pivot), inEuro(s.ticker, s.stop), kartenSetup(s));
+  return groesseAus(mitGap80(krGrenzen('kr'), s.ticker), inEuro(s.ticker, s.pivot), inEuro(s.ticker, s.stop), kartenSetup(s));
 }
 
 function renderSizeBox(s) {
   const g = berechneGroesse(s);
   if (!g) {
-    const { kapital, risiko } = liesKapitalRisiko();
+    const gr = krGrenzen('kr') || {};
     const text = s.pivot > 0 && inEuro(s.ticker, s.pivot) === null ? 'Stückzahl nicht berechenbar: Währung oder Wechselkurs fehlt.'
-      : kapital > 0 && risiko > 0 && s.pivot > 0 && s.stop > 0 && s.stop < s.pivot
+      : gr.daempfung === 0 ? 'Verluststopp aktiv: derzeit keine neuen Positionen.'
+      : gr.depotKonto > 0 && gr.depotPct > 0 && s.pivot > 0 && s.stop > 0 && s.stop < s.pivot
       ? `Risiko-Budget reicht nicht für 1 Stück${(SETUP_RISIKO_FAKTOR[kartenSetup(s)] || 1) < 1 ? ` (halbes Risiko für ${escHtml(kartenSetup(s))})` : ''}.`
-      : 'Kapital + Risiko-% oben eintragen für einen Stückzahl-Vorschlag.';
+      : 'Für einen Stückzahl-Vorschlag fehlen Kapital und Risiko oder ein gültiger Pivot mit Stop.';
     return `<div class="sizebox"><span class="empty">${text}</span></div>`;
   }
   return `<div class="sizebox">
-    <div class="row"><span>Stückzahl (grob)</span><b>${g.stueck}</b></div>
+    <div class="row"><span>Stückzahl</span><b>${g.stueck}</b></div>
     <div class="row"><span>Positionswert</span><b>${g.positionswert.toFixed(0)} €</b></div>
     <div class="row"><span>Risiko bis Stop</span><b>${g.risikoEUR.toFixed(0)} €</b></div>
     ${g.faktor < 1 ? `<div class="row"><span>Halbes Risiko</span><b>${escHtml(kartenSetup(QUEUE[idx]))}</b></div>` : ''}
+    ${g.gap80 ? '<div class="row"><span>Halbiert</span><b>50/80-Regel</b></div>' : ''}
   </div>`;
 }
 
@@ -656,11 +709,8 @@ function render() {
   document.getElementById('main').innerHTML = `
     ${window.TOP_SETUPS.marktregime ? renderRegimeBanner(window.TOP_SETUPS.marktregime) : ''}
     <div class="krbar">
-      <div class="presets">${KAPITAL_PRESETS.map(v =>
-        `<button type="button" data-kapital="${v}" onclick="setzeKapital(${v})">${v.toLocaleString('de-DE')} €</button>`).join('')}</div>
-      <label>Kapital € <input type="number" id="kr-kapital" inputmode="decimal" placeholder="z.B. 20000" oninput="aktualisiereGroesse()"></label>
-      <label>Risiko % <input type="number" id="kr-risiko" inputmode="decimal" step="0.25" placeholder="1.25" oninput="aktualisiereGroesse()"></label>
-      <div class="note">Grobe Schätzung ohne Exposure-Deckel/Portfolio-Limits — die Hauptapp rechnet beim Speichern verbindlich nach.</div>
+      ${krFelder('kr', 'aktualisiereGroesse()')}
+      <div class="note" id="kr-hinweis">${krHinweis()}</div>
     </div>
     <div class="card">
       <div class="card-head">
@@ -687,15 +737,7 @@ function render() {
       <div class="detail-link"><a href="setup-detail.html?ticker=${enc(s.ticker)}"${IST_STANDALONE_PWA ? '' : ' target="_blank" rel="noopener"'}>🔍 Vollständige Analyse ansehen</a></div>
     </div>
   `;
-  // Kapital/Risiko aus localStorage wiederherstellen (persistiert über Sessions,
-  // anders als idx/entscheidungen die pro Review-Durchgang neu sind).
-  try {
-    const kEl = document.getElementById('kr-kapital'), rEl = document.getElementById('kr-risiko');
-    if (kEl && !kEl.value) kEl.value = localStorage.getItem('kaufReviewKapital') || '';
-    if (rEl && !rEl.value) rEl.value = localStorage.getItem('kaufReviewRisiko') || '1.25';
-  } catch (e) {}
   aktualisiereGroesse();
-  autoFillKapital();
 }
 
 // Nur den Stückzahl-Kasten neu zeichnen, NICHT die ganze Karte: render()
@@ -704,32 +746,6 @@ function render() {
 function aktualisiereGroesse() {
   const box = document.querySelector('#main .sizebox');
   if (box && idx < QUEUE.length) box.outerHTML = renderSizeBox(QUEUE[idx]);
-  const k = parseFloat((document.getElementById('kr-kapital') || {}).value) || 0;
-  document.querySelectorAll('.krbar .presets button').forEach(b =>
-    b.classList.toggle('aktiv', Number(b.dataset.kapital) === k));
-}
-
-function setzeKapital(v) {
-  const el = document.getElementById('kr-kapital');
-  if (!el) return;
-  el.value = v;
-  aktualisiereGroesse();
-}
-
-// Best-effort Depotwert-Summe vom lokalen 8090-Server (nur wenn same-origin
-// erreichbar, z.B. Mac mini/Tailscale) - scheitert auf reiner Pages-Version
-// still, dann bleibt Kapital manuell einzutragen. Ueberschreibt nie einen
-// bereits gesetzten Wert.
-async function autoFillKapital() {
-  const el = document.getElementById('kr-kapital');
-  if (!el || el.value) return;
-  try {
-    const r = await fetch('/data', { signal: AbortSignal.timeout(2500) });
-    if (!r.ok) return;
-    const d = await r.json();
-    const summe = (d.depots || []).reduce((sum, dep) => sum + (Number(dep.depotwert) || 0), 0);
-    if (summe > 0 && el && !el.value) { el.value = Math.round(summe); aktualisiereGroesse(); }
-  } catch (e) {}
 }
 
 function entscheiden(status) {
@@ -791,8 +807,6 @@ function eigenRegime(markt) {
 function renderEigen() {
   const mr = (window.TOP_SETUPS && window.TOP_SETUPS.marktregime) || {};
   const maerkte = Object.keys(mr).length ? Object.keys(mr) : ['USA', 'Europa'];
-  let kapital = '', risiko = '1.25';
-  try { kapital = localStorage.getItem('kaufReviewKapital') || ''; risiko = localStorage.getItem('kaufReviewRisiko') || '1.25'; } catch (e) {}
   document.getElementById('eigen').innerHTML = `
     <details class="wl" id="eigen-box">
       <summary>🧭 Eigener Kauf prüfen <span class="hint">Rebound, Trendwende … außerhalb der Top-Setups</span></summary>
@@ -803,8 +817,7 @@ function renderEigen() {
           <label>Setup-Typ <select id="eg-setup" onchange="aktualisiereEigen()">${setupOptionen('Rebound')}</select></label>
           <label>Einstieg (Börsenkurs) <input type="number" id="eg-entry" inputmode="decimal" step="0.01" oninput="aktualisiereEigen()"></label>
           <label>Stop (Börsenkurs) <input type="number" id="eg-stop" inputmode="decimal" step="0.01" oninput="aktualisiereEigen()"></label>
-          <label>Kapital € <input type="number" id="eg-kapital" inputmode="decimal" value="${escHtml(kapital)}" oninput="aktualisiereEigen()"></label>
-          <label>Risiko % <input type="number" id="eg-risiko" inputmode="decimal" step="0.25" value="${escHtml(risiko)}" oninput="aktualisiereEigen()"></label>
+          ${krFelder('eg', 'aktualisiereEigen()')}
         </div>
         <div id="eg-ergebnis"></div>
         <button class="eg-buy" id="eg-buy" onclick="eigenKaufen()" disabled>🛒 In der Hauptapp anlegen</button>
@@ -820,7 +833,7 @@ function eigenEingaben() {
   return {
     ticker: v('eg-ticker').toUpperCase().replace(/[^A-Z0-9.\-^=]/g, '').slice(0, 15),
     markt: v('eg-markt'), setup: v('eg-setup'),
-    entry: zahl('eg-entry'), stop: zahl('eg-stop'), kapital: zahl('eg-kapital'), risiko: zahl('eg-risiko'),
+    entry: zahl('eg-entry'), stop: zahl('eg-stop'), grenzen: mitGap80(krGrenzen('eg'), v('eg-ticker').trim()),
   };
 }
 
@@ -841,10 +854,6 @@ function aktualisiereEigen() {
       `<div class="eg-punkt"><span>${sym[x.status]}</span><span><b>${escHtml(x.titel)}:</b> ${escHtml(x.detail)}</span></div>`).join('')}</div>`;
   knopf.disabled = r.stufe === 'stop';
   knopf.textContent = r.stufe === 'stop' ? '⛔ Regelverstoß – so nicht kaufen' : '🛒 In der Hauptapp anlegen';
-  try {
-    if (e.kapital > 0) localStorage.setItem('kaufReviewKapital', e.kapital);
-    if (e.risiko > 0) localStorage.setItem('kaufReviewRisiko', e.risiko);
-  } catch (err) {}
 }
 
 function eigenKaufen() {
