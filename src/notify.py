@@ -15,7 +15,6 @@ Test:  python3 src/notify.py            # sendet aktuelle Top-Treffer
                                          # faelligen Slot des Tages gesetzt
 """
 
-import datetime
 import json
 import os
 import ssl
@@ -36,27 +35,17 @@ CONFIG_PFAD = pfade.CONFIG
 
 FLAGGE = {"USA": "US", "Europa": "EU"}
 
-# Trainingsphase (seit 2026-11-12): Im 12-Wochen-Training werden die Kandidaten
-# am Wochenende ausgewaehlt und unter der Woche nur noch ausgefuehrt. Die drei
-# Slot-Pushes nach dem Morning Brief (bis zu 8 neue Namen je Push) passen dazu
-# nicht und bleiben bis zum Trainingsende stumm. Morning Brief (Marktampel,
-# Earnings-Warnung fuer das Depot), Top-Setups-Neuzugaenge, Wochen-Dossier und
-# der Ausbruch-Alarm fuer die eigene Fokusliste (Worker) laufen weiter.
-# Reine Benachrichtigungs-Entscheidung - am Score und an den Signalen aendert
-# das nichts. config.json -> benachrichtigung.training_bis ueberschreibt das
-# Datum; ein leerer Wert schaltet die Drosselung ab.
-TRAINING_BIS_STANDARD = "2027-02-28"   # festes Datum; Trainingsphasen gibt es seit 2026-12-23 nicht mehr
-
-
-def training_aktiv(bcfg, heute=None):
-    """True, solange die Slot-Pushes wegen der Trainingsphase stumm bleiben."""
-    bis = bcfg.get("training_bis", TRAINING_BIS_STANDARD)
-    if not bis:
-        return False
-    try:
-        return (heute or datetime.date.today()) <= datetime.date.fromisoformat(str(bis))
-    except ValueError:
-        return False
+# Markt-Pushes (seit 2026-12-23 aus, Nutzerentscheidung): Aufs Handy kommt nur
+# noch, was eine Handlung verlangt: Ausloeser eines eigenen Kandidaten, erreichter
+# Stop (beide Cloudflare-Worker) und der Sonntagsrueckblick. Morning Brief,
+# Slot-Pushes, Pivot- und Top-Setups-Neuzugaenge sowie die Reife-Meldung des
+# Forward-Tests sind stumm; Ampeln und Quartalszahlen stehen auf heute.html.
+# Technische Fehlermeldungen (Waechter, Pipeline) laufen unabhaengig weiter.
+# Wieder an: config.json -> benachrichtigung.markt_pushes = true. Dieselbe Regel
+# in Price-Action-Hub/src/top_setups.py.
+def markt_pushes(bcfg):
+    """Nur ein ausdrueckliches true schaltet die Markt-Pushes wieder ein."""
+    return (bcfg or {}).get("markt_pushes") is True
 
 def lade_config():
     with open(CONFIG_PFAD, encoding="utf-8") as f:
@@ -321,9 +310,8 @@ def main():
         print(f"Testnachricht an {server}/{thema} gesendet.")
         return
 
-    if "--morgens" not in sys.argv and training_aktiv(bcfg):
-        print("Trainingsphase: Slot-Push bleibt stumm (nur Morning Brief). "
-              "Neue Kandidaten erscheinen im naechsten Morning Brief.")
+    if not markt_pushes(bcfg):
+        print("Markt-Pushes sind aus (benachrichtigung.markt_pushes) -> nichts gesendet.")
         return
 
     titel, text = baue_nachricht(cfg, morgens="--morgens" in sys.argv)

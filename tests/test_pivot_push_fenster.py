@@ -39,7 +39,8 @@ def test_umstellung_belegt_vor_und_pusht_erst_bei_echtem_wachstum():
     gesendet = []
     attrappe = types.ModuleType("notify")
     attrappe.lade_config = lambda: {"benachrichtigung": {
-        "ntfy_thema": "test-thema", "ntfy_server": "https://example.invalid"}}
+        "markt_pushes": True, "ntfy_thema": "test-thema", "ntfy_server": "https://example.invalid"}}
+    attrappe.markt_pushes = lambda b: b.get("markt_pushes") is True
     attrappe.sende_ntfy = lambda *a, **k: gesendet.append(a)
     sys.modules["notify"] = attrappe
 
@@ -60,6 +61,12 @@ def test_umstellung_belegt_vor_und_pusht_erst_bei_echtem_wachstum():
         pb.push_reife(_fr(60))          # 60 >= 1,5 * 40 -> echtes Wachstum
         assert len(gesendet) == 1, gesendet
         assert json.load(open(pfade.PIVOT_EVAL_STATE))["gepusht_fenster"]["ARMED_4W"] == 60
+
+        # Markt-Pushes aus (Standard seit 2026-12-23): still, Zustand laeuft weiter
+        attrappe.lade_config = lambda: {"benachrichtigung": {"ntfy_thema": "test-thema"}}
+        pb.push_reife(_fr(100))
+        assert len(gesendet) == 1, gesendet
+        assert json.load(open(pfade.PIVOT_EVAL_STATE))["gepusht_fenster"]["ARMED_4W"] == 100
     print("ok  Umstellung belegt den Push-Zustand vor; gepusht wird erst bei echtem Wachstum")
 
 
