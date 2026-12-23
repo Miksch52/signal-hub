@@ -183,7 +183,7 @@ jobs:
         if: steps.gate.outputs.weiter == 'true'
         run: rclone copy r2:signalhub-magazine/_state/wochen_dossier_letzte.json ./ || true
 
-      - name: Dossier erzeugen und pushen
+      - name: Dossier erzeugen
         if: steps.gate.outputs.weiter == 'true'
         env:
           SIGNALHUB_CONFIG_JSON: ${{ secrets.SIGNALHUB_CONFIG_JSON }}
@@ -192,11 +192,7 @@ jobs:
           # je Ausgabe. Ohne Secret entfaellt nur der Leitartikel.
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          # ntfy-Ziel aus derselben config.json wie alle anderen Push-Quellen
-          # (gleiches Muster wie der Forward-Test-Waechter im deploy-Job).
-          NTFY_THEMA=$(printf '%s' "$SIGNALHUB_CONFIG_JSON" | jq -r '.benachrichtigung.ntfy_thema // ""')
-          NTFY_SERVER=$(printf '%s' "$SIGNALHUB_CONFIG_JSON" | jq -r '.benachrichtigung.ntfy_server // "https://ntfy.sh"')
-          export NTFY_THEMA NTFY_SERVER
+          # Seit 2026-12-23 ohne ntfy-Push (nur noch Ausloeser, Stop, Rueckblick).
           # config.json wird NICHT als Datei geschrieben (der Lauf braucht sie
           # sonst nirgends) - earnings_warn_tage() faellt damit bewusst auf
           # den Standard 7 zurueck, wie im Modul dokumentiert.
@@ -210,8 +206,7 @@ jobs:
             --basis daten \
             --vorwoche wochen_dossier_letzte.json \
             --aus ausgabe/wochen_dossier.json \
-            ${BERICHTIGUNG:+--berichtigung "$BERICHTIGUNG"} \
-            --push
+            ${BERICHTIGUNG:+--berichtigung "$BERICHTIGUNG"}
 
       # Drei Ziele, absichtlich getrennt:
       #   _deploy/signal-hub/  -> was die Live-Seite zeigt (wird ueberschrieben)

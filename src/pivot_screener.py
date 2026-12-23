@@ -193,6 +193,9 @@ def push(neu):
         import notify
         c = notify.lade_config()
         b = c.get("benachrichtigung", {})
+        if not notify.markt_pushes(b):
+            print("Markt-Pushes sind aus -> kein Pivot-Push.")
+            return
         thema = b.get("ntfy_thema", "")
         server = b.get("ntfy_server", "https://ntfy.sh")
         if not thema or "NOCH" in thema.upper():

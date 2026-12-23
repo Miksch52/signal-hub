@@ -1017,7 +1017,11 @@ def push_reife(fr):
         c = notify.lade_config()
         b = c.get("benachrichtigung", {})
         thema, server = b.get("ntfy_thema", ""), b.get("ntfy_server", "https://ntfy.sh")
-        if thema and "NOCH" not in thema.upper():
+        # Der Zustand laeuft auch ohne Push weiter, sonst kaeme beim
+        # Wiedereinschalten ein Schwall alter Meldungen.
+        if not notify.markt_pushes(b):
+            print("Markt-Pushes sind aus, neue Reife nur im Log:\n  " + "\n  ".join(zeilen))
+        elif thema and "NOCH" not in thema.upper():
             notify.sende_ntfy(server, thema, "📊 Pivot-Forward-Test reif",
                               "\n".join(zeilen) + "\n(realisiert, unverzerrt — jetzt aussagekraeftig)",
                               tags="bar_chart", prio="default")
