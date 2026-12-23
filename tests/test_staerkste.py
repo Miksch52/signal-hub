@@ -278,3 +278,12 @@ def test_seite_filtert_nach_genau_den_status_des_moduls():
     knoepfe = set(re.findall(r"(\w+):'", re.search(r"const STATUS=\{(.*?)\};", seite).group(1)))
     assert knoepfe == set(re.findall(r'(?:return|else) "(\w+)"', funktion))
     assert "Object.entries(STATUS)" in seite
+
+
+def test_kennzahlen_sind_reine_anzeige_und_fehlendes_bleibt_unbekannt():
+    werte = {"p": 50.0, "h": 3.0, "t": 120.0, "v20": 2.5, "v200": 40.0}
+    mit, ohne = (us(baue([dict(uni("A"), **w)], [sig("A")], [piv("A")]))["A"] for w in (werte, {}))
+    felder = ("kurs", "unter_hoch", "ueber_tief", "v20", "v200")
+    assert [mit[f] for f in felder] == [50.0, 3.0, 120.0, 2.5, 40.0]
+    assert [ohne[f] for f in felder] == [None] * 5
+    assert (mit["rang"], mit["status"], mit["tt"]) == (ohne["rang"], ohne["status"], 8)
