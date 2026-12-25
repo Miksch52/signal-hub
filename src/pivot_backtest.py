@@ -93,7 +93,9 @@ import pivot
 HORIZONTE = [("4W", 20), ("8W", 40), ("12W", 60)]   # Forward-Fenster in Handelstagen
 # Top-10-Forward-Test (seit 2026-12-12), siehe Modul-Docstring
 ERST_PAUSE_TAGE = 30          # ~21 Handelstage ohne Eintrag -> naechster gilt als Erstsignal
-KURSQUELLE = "eigenabruf"     # wird mit Kursspeicher-Schritt 3b "kursspeicher"
+# Seit 2026-12-25 (Kursspeicher-Schritt 3b), vorher "eigenabruf". Der Eigenabruf
+# bleibt Rueckfall; je Eintrag steht deshalb die tatsaechliche Quelle, siehe _kursquelle().
+KURSQUELLE = "kursspeicher"
 TOP10_HAUPTVERGLEICH = {"kohorten": ["TOP10_B_pflicht_ok", "TOP10_B_pflicht_nein"], "horizont": "4W",
                         "kennzahl": "edge_idx_pct", "varianten": 3, "log_start": "2026-12-12",
                         "frueheste_bewertung": "2027-05-15"}
@@ -451,7 +453,13 @@ def _erst(letzte_datum, heute):
         return True
 
 
-def _top10_eintrag(t10, letzte, ticker):
+def _kursquelle(cache, symbol, heute):
+    """Quelle der Kurse, mit denen der Scorer den Wert heute bewertet hat."""
+    chart = (cache or {}).get(f"{symbol}@{heute}") or {}
+    return KURSQUELLE if chart.get("quelle") == KURSQUELLE else "eigenabruf"
+
+
+def _top10_eintrag(t10, letzte, ticker, symbol=None):
     f = t10.get(ticker)
     if not f:
         return {}
@@ -459,7 +467,7 @@ def _top10_eintrag(t10, letzte, ticker):
     return {**f,
             "erstsignal": _erst(letzte["alle"].get(ticker), heute),
             "top10_erstaufnahme": bool(f.get("top10_rang")) and _erst(letzte["top10"].get(ticker), heute),
-            "kursquelle": KURSQUELLE, "universum_stand": letzte.get("universum_stand")}
+            "kursquelle": _kursquelle(letzte.get("cache"), symbol or ticker, heute), "universum_stand": letzte.get("universum_stand")}
 
 
 def top10_kohorten(e):
@@ -504,7 +512,7 @@ def log_heute():
     idx_charts = {}
     try:
         import scorer
-        cache = scorer.lade_cache()
+        cache = ersts["cache"] = scorer.lade_cache()
         idx_charts = index_vergleich.lade_index_charts(scorer.hole_chart_cached, cache)
         scorer.speichere_cache(cache)
     except Exception as ex:
@@ -566,7 +574,7 @@ def log_heute():
             "uo_zufluss": uo_map.get(e.get("ticker"), (None, None))[0],
             "uo_pctl": uo_map.get(e.get("ticker"), (None, None))[1],
             # Top-10-Forward-Test (seit 2026-12-12), siehe Modul-Docstring
-            **_top10_eintrag(t10, ersts, e.get("ticker")),
+            **_top10_eintrag(t10, ersts, e.get("ticker"), e.get("yahoo_symbol")),
             "realisiert": None,        # wird von --evaluate gefuellt
         })
         if (t10.get(e.get("ticker")) or {}).get("top10_rang"):

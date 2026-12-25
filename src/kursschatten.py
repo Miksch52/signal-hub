@@ -1,25 +1,28 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Kursschatten: Schattenbetrieb des Kursspeichers im Scorer (seit 2026-12-11,
-Schritt 3 des Kursspeicher-Plans, erste Haelfte).
+Kursschatten: Abgleich Eigenabruf gegen Kursspeicher im Scorer (seit
+2026-12-11, Schritt 3 des Kursspeicher-Plans).
 
-Der Scorer holt seine Kurse weiter selbst bei Yahoo und rechnet NUR damit.
-Zusaetzlich vergleicht dieses Modul die Schlusskurse jedes bewerteten Werts
+Seit Schritt 3b (2026-12-25) liest der Scorer taugliche Reihen aus dem Speicher
+(kursquelle.py) und holt nur den Rest selbst. Dieses Modul vergleicht weiter
+die Schlusskurse jedes SELBST geholten Werts (nachmittags und abends fast alle)
 mit dem Kursspeicher (R2 kursspeicher/<markt>.json.gz) und schreibt das
 Ergebnis nach data/kursspeicher/schatten.json (die letzten 120 Laeufe).
 Signale, Scores, Logbuecher und ohlc-history bleiben unberuehrt - das Modul
 liest nur und schreibt nur seine eigene Datei. Jeder Fehler hier wird
 geschluckt (der Scorer darf daran nie scheitern).
 
-Umschalten (Scorer liest aus dem Speicher) erst, wenn an 5 Handelstagen in
-Folge: Abdeckung >= 95 % und hoechstens 0,1 % Abweichung (SCHWELLE_PCT) bei
->= 99 % der verglichenen Werte. Das ist ein eigener, spaeterer Schritt.
+Umschaltkriterium war: an 5 Handelstagen in Folge Abdeckung >= 95 % und
+hoechstens 0,1 % Abweichung (SCHWELLE_PCT) bei >= 99 % der verglichenen Werte;
+erfuellt vom 17. bis 24.12.2026. Werte aus dem Speicher zaehlen als
+"aus_speicher" und werden nicht mit sich selbst verglichen; anteil_sauber ist
+None, wenn nichts zu vergleichen war.
 
 Verglichen werden nur gemeinsame Handelstage der letzten VERGLEICH_BARS
-Bars, ohne den jeweils letzten Bar (kann noch laufen). Der Speicher entsteht 07:37 nach dem Scorer-Job, der Scorer
-vergleicht also gegen den Stand vom Vortag - fuer den Abgleich der Reihen
-genuegt das, ein heutiger Intraday-Bar des Scorers hat kein Gegenstueck.
+Bars, ohne den jeweils letzten Bar (kann noch laufen). Der Speicher entsteht im
+07:37-Lauf vor dem Scorer; ein spaeterer Intraday-Bar des Scorers hat kein
+Gegenstueck.
 """
 
 import gzip
@@ -68,7 +71,7 @@ def vergleiche_wert(chart, reihe, bars=VERGLEICH_BARS):
 def abgleich(charts, speicher, jetzt=None):
     """charts = {symbol: scorer-chart}. -> ein Laufeintrag."""
     jetzt = jetzt or datetime.now(timezone.utc)
-    geprueft, fehlt, ohne_tage, abw = 0, [], [], []
+    geprueft, aus_speicher, fehlt, ohne_tage, abw = 0, 0, [], [], []
     for sym, ch in sorted(charts.items()):
         if not ch or not ch.get("closes"):
             continue
@@ -76,6 +79,9 @@ def abgleich(charts, speicher, jetzt=None):
         reihe = speicher.get(sym)
         if reihe is None:
             fehlt.append(sym)
+            continue
+        if ch.get("quelle") == "kursspeicher":
+            aus_speicher += 1
             continue
         n, groesste = vergleiche_wert(ch, reihe)
         if not n:
@@ -89,9 +95,10 @@ def abgleich(charts, speicher, jetzt=None):
         "geprueft": geprueft,
         "im_speicher": geprueft - len(fehlt),
         "abdeckung": round((geprueft - len(fehlt)) / geprueft, 4) if geprueft else 0.0,
+        "aus_speicher": aus_speicher,
         "verglichen": verglichen,
         "sauber": sauber,
-        "anteil_sauber": round(sauber / verglichen, 4) if verglichen else 0.0,
+        "anteil_sauber": round(sauber / verglichen, 4) if verglichen else None,
         "schwelle_pct": SCHWELLE_PCT,
         "fehlt": fehlt[:30],
         "fehlt_anzahl": len(fehlt),
@@ -129,8 +136,8 @@ def schatten_lauf(cache, heute, ordner=ORDNER):
         e = abgleich(charts, speicher)
         fortschreiben(e, ordner)
         print(f"Kursschatten: {e['im_speicher']}/{e['geprueft']} im Speicher "
-              f"({e['abdeckung']:.1%}), {e['sauber']}/{e['verglichen']} ohne Abweichung > "
-              f"{SCHWELLE_PCT} % ({e['anteil_sauber']:.1%})")
+              f"({e['abdeckung']:.1%}), {e['aus_speicher']} daraus gelesen, "
+              f"{e['sauber']}/{e['verglichen']} Eigenabrufe ohne Abweichung > {SCHWELLE_PCT} %")
         return e
     except Exception as ex:  # Schattenbetrieb darf den Scorer nie stoppen
         print(f"Kursschatten uebersprungen: {ex.__class__.__name__}: {ex}")

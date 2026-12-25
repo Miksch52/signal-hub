@@ -8,9 +8,9 @@ Beraters).
 Bisher holt jede Engine (Scorer, Price-Action-Hub, Rotation, Trend-Screener,
 Markets 360) ihre Yahoo-Kurse selbst, auf dem Cloud-Runner bei jedem Lauf neu.
 Dieser Schritt baut EINEN wiederherstellbaren Cache der Rohkurse in R2
-(kursspeicher/<markt>.json.gz). In diesem Schritt liest ihn noch keine
-Engine - erst nach 5 Handelstagen mit >= 95 % Abdeckung stellt Schritt 3 den
-Scorer um (mit Abgleich alt/neu). Der Speicher ist KEIN Archiv: datierte,
+(kursspeicher/<markt>.json.gz). Seit Schritt 3b (2026-12-25) liest der
+Scorer daraus (src/kursquelle.py), der Eigenabruf bleibt Rueckfall; der Job
+laeuft deshalb VOR dem Scorer. Der Speicher ist KEIN Archiv: datierte,
 unveraenderliche Historie bleibt in ohlc-history/ und */history/; hier wird
 je Ticker ein rollierendes 2-Jahres-Fenster gefuehrt und ueberschrieben.
 
@@ -39,7 +39,10 @@ Format je Markt (us, eu, index, leiste):
   {"meta": {"version": 1, "markt", "erstellt", "quelle", "soll", "ist",
             "abdeckung", "neuester_bar"},
    "werte": {SYMBOL: {"d": [...], "o", "h", "l", "c", "v", "a": [...],
-                      "w": Waehrung, "voll": "JJJJ-MM-TT", "abg": ISO-Zeit}}}
+                      "w": Waehrung, "m": {Yahoo-Metadaten, META_FELDER},
+                      "voll": "JJJJ-MM-TT", "abg": ISO-Zeit}}}
+"m" und verlustfreie Kurse gibt es seit 2026-12-25; Reihen ohne "m" werden
+beim naechsten Lauf einmal ganz neu geholt.
 Dazu kursspeicher/status.json: die letzten 60 Laeufe (Abdeckung je Markt),
 Grundlage fuer das Fertig-Kriterium "5 Handelstage >= 95 %".
 
@@ -52,6 +55,7 @@ import gzip
 import json
 import os
 import ssl
+import struct
 import sys
 import time
 import urllib.parse
@@ -96,8 +100,30 @@ def _http_json(url):
         return json.load(r)
 
 
-def _r(x, n=4):
-    return None if x is None else round(float(x), n)
+# Was der Scorer aus den Yahoo-Metadaten liest (Name, Boerse, 52-Wochen-Marken,
+# Preis) - ohne sie koennte er keinen Wert aus dem Speicher bewerten.
+META_FELDER = ("currency", "exchangeName", "fullExchangeName", "longName", "shortName",
+               "regularMarketPrice", "fiftyTwoWeekHigh", "fiftyTwoWeekLow")
+
+
+def f32(x):
+    """Yahoo liefert Kurse als 32-Bit-Zahlen (36.005 -> 36.005001068115234)."""
+    return struct.unpack("f", struct.pack("f", x))[0]
+
+
+def _r(x):
+    """Kuerzeste Dezimalzahl, aus der f32() wieder genau Yahoos Kurs macht.
+    Bis 2026-12-25 waren es feste 4 Nachkommastellen: bei Kursen um 0,001 $
+    (TIPS) ergab das 4 % Abweichung, und Rundungen auf Cent konnten kippen."""
+    if x is None:
+        return None
+    x = float(x)
+    ziel = f32(x)
+    for stellen in range(5, 9):
+        kurz = float(f"{x:.{stellen}g}")
+        if f32(kurz) == ziel:
+            return kurz
+    return float(f"{x:.9g}")
 
 
 def zerlege_chart(antwort):
@@ -135,7 +161,8 @@ def zerlege_chart(antwort):
         return None
     # Yahoo liefert gelegentlich zwei Bars fuer denselben Tag (Intraday-Rest):
     # der spaetere gewinnt.
-    return _eindeutig(reihe) | {"w": meta.get("currency")}
+    return _eindeutig(reihe) | {"w": meta.get("currency"),
+                                "m": {k: meta[k] for k in META_FELDER if meta.get(k) is not None}}
 
 
 def _eindeutig(reihe):
@@ -187,12 +214,12 @@ def fuehre_zusammen(alt, neu):
     start = neu["d"][0]
     behalten = [i for i, d in enumerate(alt["d"]) if d < start]
     reihe = {k: [alt[k][i] for i in behalten] + list(neu[k]) for k in "dohlcva"}
-    return kappe(reihe | {"w": neu.get("w") or alt.get("w")})
+    return kappe(reihe | {"w": neu.get("w") or alt.get("w"), "m": neu.get("m") or alt.get("m")})
 
 
 def aktualisiere(symbol, alt, heute, abruf=None):
     """-> (reihe oder None, art) mit art in voll/nachtrag/split/fehler."""
-    voll_faellig = (not alt or not alt.get("voll")
+    voll_faellig = (not alt or not alt.get("voll") or not alt.get("m")
                     or (heute - date.fromisoformat(alt["voll"])).days >= VOLL_TAGE)
     if not voll_faellig:
         neu = hole(symbol, "1mo", abruf)

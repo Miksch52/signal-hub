@@ -78,7 +78,15 @@ def test_ohne_speicher_und_bei_fehler_kein_abbruch(tmp_path):
     assert ks.schatten_lauf({"A@2026-12-11": chart([1, 2])}, "2026-12-11", ordner=str(tmp_path)) is None
 
 
-def test_scorer_rechnet_weiter_mit_eigenem_abruf():
-    # Der Schatten darf nur vergleichen: kein Zugriff auf den Speicher in der Bewertung.
+def test_werte_aus_dem_speicher_werden_nicht_mit_sich_selbst_verglichen():
+    sp = {"A": reihe([1, 2, 3, 4, 5]), "B": reihe([1, 2, 3, 4, 5])}
+    aus_speicher = chart([9, 9, 9, 9, 9]) | {"quelle": "kursspeicher"}
+    e = ks.abgleich({"A": aus_speicher, "B": chart([1, 2, 3, 4, 5])}, sp)
+    assert (e["geprueft"], e["im_speicher"], e["aus_speicher"], e["verglichen"], e["sauber"]) == (2, 2, 1, 1, 1)
+    e = ks.abgleich({"A": aus_speicher}, sp)
+    assert e["verglichen"] == 0 and e["anteil_sauber"] is None       # nichts verglichen, kein Urteil
+
+
+def test_schatten_schreibt_nie_in_den_cache_des_scorers():
     quelle = open(os.path.join(HIER, "..", "src", "scorer.py"), encoding="utf-8").read()
     assert quelle.count("kursschatten.") == 1 and "lade_speicher" not in quelle
