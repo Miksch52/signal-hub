@@ -35,7 +35,8 @@ def yahoo_antwort(tage, kurse, offset=-18000, adj_faktor=0.98):
     """Erfundene Chart-API-Antwort; Zeitstempel 09:30 Boersenzeit."""
     ts = [int(datetime(d.year, d.month, d.day, 14, 30, tzinfo=timezone.utc).timestamp()) for d in tage]
     return {"chart": {"result": [{
-        "meta": {"currency": "USD", "gmtoffset": offset},
+        "meta": {"currency": "USD", "gmtoffset": offset, "exchangeName": "NMS", "longName": "Muster AG",
+                 "chartPreviousClose": 1.0},
         "timestamp": ts,
         "indicators": {
             "quote": [{"open": kurse, "high": [k * 1.01 for k in kurse],
@@ -74,6 +75,17 @@ class Zerlegen(unittest.TestCase):
         a["chart"]["result"][0]["indicators"]["quote"][0]["close"][1] = None
         self.assertEqual(len(ks.zerlege_chart(a)["d"]), 2)
 
+    def test_kurse_verlustfrei_auch_unter_einem_cent(self):
+        # TIPS (OTC, um 0,001 $): 4 Nachkommastellen machten aus 0,00115 -> 0,0012 (4,2 %)
+        for roh in (0.0011500000255182385, 36.005001068115234, 26.450000762939453, 812345.6875, 2624.0):
+            self.assertEqual(ks.f32(ks._r(roh)), roh)
+        self.assertEqual(ks._r(36.005001068115234), 36.005)      # bleibt kompakt
+        self.assertIsNone(ks._r(None))
+
+    def test_metadaten_nur_benoetigte_felder(self):
+        r = ks.zerlege_chart(yahoo_antwort(handelstage(3), [10.0, 11.0, 12.0]))
+        self.assertEqual(r["m"], {"currency": "USD", "exchangeName": "NMS", "longName": "Muster AG"})
+
     def test_leere_antwort(self):
         self.assertIsNone(ks.zerlege_chart({"chart": {"result": None}}))
 
@@ -100,6 +112,13 @@ class Aktualisieren(unittest.TestCase):
         self.assertEqual(len(r["d"]), 300)
         self.assertEqual(r["voll"], alt["voll"])
         self.assertTrue(all("range=1mo" in u for u in y2.aufrufe))
+
+    def test_altbestand_ohne_metadaten_wird_ganz_neu_geholt(self):
+        y = FakeYahoo(self.tage, self.kurse)
+        alt, _ = ks.aktualisiere("ABC", None, self.tage[-1], y)
+        self.assertIn("m", ks.aktualisiere("ABC", alt, self.tage[-1], y)[0])   # Nachtrag behaelt sie
+        del alt["m"]
+        self.assertEqual(ks.aktualisiere("ABC", alt, self.tage[-1], y)[1], "voll")
 
     def test_split_erzwingt_vollen_abruf(self):
         y = FakeYahoo(self.tage[:280], self.kurse[:280])
@@ -178,7 +197,22 @@ class Pipeline(unittest.TestCase):
     def setUp(self):
         with open(os.path.join(HIER, "..", ".github", "workflows", "pipeline.yml"), encoding="utf-8") as f:
             self.text = f.read()
-        self.job = self.text.split("\n  kursspeicher:\n", 1)[1].split("\n  rotation-dashboard:\n", 1)[0]
+        self.job = self.text.split("\n  kursspeicher:\n", 1)[1].split("\n  signal-hub:\n", 1)[0]
+
+    def _kopf(self, job):
+        return self.text.split(f"\n  {job}:\n", 1)[1].split("\n    steps:\n", 1)[0]
+
+    def test_speicher_laeuft_vor_dem_scorer(self):
+        self.assertIn("needs: [tests, kursspeicher]", self._kopf("signal-hub"))
+        self.assertIn("needs: tests", self._kopf("kursspeicher"))
+        self.assertNotIn("signal-hub-data", self.job)            # Artifact gibt es da noch nicht
+
+    def test_ausfall_des_speichers_haelt_nichts_auf(self):
+        # Ohne eigenes if ueberspringt GitHub auch indirekt abhaengige Jobs.
+        self.assertIn("if: ${{ !cancelled() && needs.tests.result == 'success' }}", self._kopf("signal-hub"))
+        for job in ("price-action-hub", "rotation-dashboard", "deploy"):
+            self.assertIn("!cancelled() && needs.signal-hub.result == 'success'", self._kopf(job), job)
+        self.assertIn("timeout-minutes", self._kopf("kursspeicher"))
 
     def test_deploy_wartet_nicht_auf_den_kursspeicher(self):
         deploy = self.text.split("\n  deploy:\n", 1)[1]
@@ -189,7 +223,7 @@ class Pipeline(unittest.TestCase):
         self.assertIn('--exclude "kursspeicher/**"', self.text)
 
     def test_schreibt_nur_nach_kursspeicher(self):
-        ziele = re.findall(r"r2:signalhub-magazine/(\S*)", self.job)
+        ziele = re.findall(r"rclone copy \S+ r2:signalhub-magazine/(\S*)", self.job)
         self.assertTrue(ziele)
         self.assertTrue(all(z.startswith("kursspeicher/") for z in ziele), ziele)
         self.assertNotIn("rclone sync", self.job)        # sync wuerde loeschen

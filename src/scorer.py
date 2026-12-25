@@ -2708,6 +2708,16 @@ def score_alle(limit=None):
         rang = rang[:limit]
 
     cache = lade_cache()
+    # Kurse aus dem Kursspeicher (seit 2026-12-25, Schritt 3b): fuellt den
+    # Tages-Cache mit allen Reihen, die so aktuell sind wie ein Eigenabruf.
+    # Was danach fehlt, holen die Abrufe unten wie bisher selbst bei Yahoo.
+    import kursquelle
+    index_symbole = []
+    for m in maerkte.values():
+        if m.get("aktiv"):
+            y = m["index_yahoo"]
+            index_symbole += [y] if isinstance(y, str) else list(y)
+    kursquelle.fuelle_cache(cache, index_symbole + [g["symbol"] for g in rang])
     # Indizes vorab holen + Markt-Regime-Ampel je Markt (keine neuen Abrufe)
     idx_daten = {}
     regime = {}
@@ -2754,8 +2764,8 @@ def score_alle(limit=None):
     halbwert = frische_cfg.get("halbwertszeit_tage", 10)
 
     prefetch_charts_parallel([g["symbol"] for g in rang], cache)
-    # Schattenbetrieb Kursspeicher (seit 2026-12-11): nur Vergleich, die
-    # Bewertung unten rechnet weiter ausschliesslich mit dem eigenen Abruf.
+    # Kursschatten (seit 2026-12-11): vergleicht weiter jeden Eigenabruf mit dem
+    # Speicher, damit eine schleichende Abweichung auffaellt.
     import kursschatten
     kursschatten.schatten_lauf(cache, datetime.now().strftime("%Y-%m-%d"))
 

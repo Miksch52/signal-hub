@@ -106,8 +106,91 @@ jobs:
       - name: Pytest
         run: python3 -m pytest Signal-Hub/tests -q
 
-  signal-hub:
+  # Kursspeicher (seit 2026-12-11, src/kursspeicher.py): EIN Tageskurs-Abruf
+  # fuer das ganze Universum nach R2 kursspeicher/ (rollierender 2-Jahres-Cache,
+  # kein Archiv). Laeuft seit 2026-12-25 (Schritt 3b) VOR dem signal-hub-Job,
+  # weil der Scorer daraus liest (src/kursquelle.py); kostet rund 3 Minuten.
+  # Nur im 07:37-Slot (US geschlossen, Europa noch nicht offen -> alle Bars
+  # abgeschlossen) oder per Eingabe kursspeicher=true, sonst endet der Job
+  # sofort. Das Universum kommt aus dem letzten Lauf (_deploy/signal-hub/);
+  # heute neue Werte holt der Scorer selbst. Ein Fehler oder Haenger hier haelt
+  # nichts auf: signal-hub und alle Folgejobs fragen ausdruecklich nicht nach
+  # diesem Job, der Scorer faellt auf den Eigenabruf zurueck.
+  kursspeicher:
     needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Faellig? (07:37-Slot oder Eingabe kursspeicher=true)
+        id: faellig
+        run: |
+          STUNDE=$(date +%-H)
+          if [ "${{ inputs.kursspeicher }}" = "true" ] || { [ "$STUNDE" -ge 7 ] && [ "$STUNDE" -lt 10 ]; }; then
+            echo "ja=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Nicht der 07:37-Slot (jetzt $STUNDE Uhr Berlin) - Kursspeicher uebersprungen."
+          fi
+
+      - name: Kursspeicher-Skript holen (nur src/kursspeicher.py)
+        if: steps.faellig.outputs.ja == 'true'
+        uses: actions/checkout@v4
+        with:
+          path: signal-hub-werkzeug
+          sparse-checkout: src/kursspeicher.py
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-python@v5
+        if: steps.faellig.outputs.ja == 'true'
+        with:
+          python-version: '3.12'
+
+      - name: DNS-Workaround fuer GitHub-Runner (systemd-resolved "server misbehaving")
+        if: steps.faellig.outputs.ja == 'true'
+        run: |
+          sudo rm -f /etc/resolv.conf
+          printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\nnameserver 9.9.9.9\n' \
+            | sudo tee /etc/resolv.conf
+
+      - name: rclone installieren (kein Paketmanager auf Runner noetig)
+        if: steps.faellig.outputs.ja == 'true'
+        run: |
+          curl -fsSL --retry 3 --retry-all-errors --http1.1 -o /tmp/rclone.zip "https://downloads.rclone.org/rclone-current-linux-amd64.zip"
+          unzip -q /tmp/rclone.zip -d /tmp
+          sudo cp /tmp/rclone-*-linux-amd64/rclone /usr/local/bin/rclone
+
+      - name: R2-Remote konfigurieren
+        if: steps.faellig.outputs.ja == 'true'
+        run: |
+          mkdir -p ~/.config/rclone
+          cat > ~/.config/rclone/rclone.conf <<CONF
+          [r2]
+          type = s3
+          provider = Cloudflare
+          access_key_id = ${{ secrets.R2_ACCESS_KEY_ID }}
+          secret_access_key = ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          endpoint = ${{ secrets.R2_ENDPOINT }}
+          acl = private
+          no_check_bucket = true
+          CONF
+
+      - name: Kursspeicher aufbauen und nach R2 schreiben
+        if: steps.faellig.outputs.ja == 'true'
+        run: |
+          python3 -m pip install --quiet certifi
+          mkdir -p ks-alt ks-neu data
+          # Fehlt das Universum, behaelt die Notbremse den alten Stand (Soll geschrumpft).
+          rclone copy r2:signalhub-magazine/_deploy/signal-hub/ data/ --include universum.json --include signals.json
+          rclone copy r2:signalhub-magazine/kursspeicher/ ks-alt/ || true
+          python3 signal-hub-werkzeug/src/kursspeicher.py --alt ks-alt --neu ks-neu --data data
+          # Nur geschriebene Maerkte (Notbremse) plus status.json - nie loeschen.
+          rclone copy ks-neu/ r2:signalhub-magazine/kursspeicher/
+
+  signal-hub:
+    # Wartet auf den Kursspeicher, haengt aber nicht an dessen Erfolg. Ohne die
+    # ausdruecklichen Bedingungen (hier und in den drei Folgejobs) wuerde GitHub
+    # bei einem Fehler im kursspeicher-Job auch alles Weitere ueberspringen.
+    needs: [tests, kursspeicher]
+    if: ${{ !cancelled() && needs.tests.result == 'success' }}
     # Geplante Laeufe stehen an (seit 2026-12-22): startete der GitHub-Fallback,
     # waehrend der Worker-Lauf noch rechnete, stand der Slot in state.json noch
     # als offen - vom 1. bis 22.12. liefen so 22 Slots doppelt, samt zweitem
@@ -286,11 +369,11 @@ jobs:
             echo "::warning::OHLC-Bestand nicht aus R2 geholt - der Upload schreibt heute nur neue Tage."
           fi
 
-      # Kursschatten (seit 2026-12-11, src/kursschatten.py): Speicher nur zum
-      # Vergleichen holen; der Scorer rechnet weiter mit dem eigenen Abruf.
-      # Fehlt der Speicher, entfaellt nur der Vergleich. Ablage bewusst
-      # ausserhalb von data/ (das geht als Artifact und nach _deploy/).
-      - name: Kursspeicher fuer den Schattenvergleich holen
+      # Kursspeicher fuer den Scorer (seit 2026-12-25, src/kursquelle.py) und
+      # den Abgleich (src/kursschatten.py). Fehlt er, holt der Scorer alles
+      # selbst. Ablage bewusst ausserhalb von data/ (das geht als Artifact und
+      # nach _deploy/).
+      - name: Kursspeicher fuer den Scorer holen
         run: |
           mkdir -p "$RUNNER_TEMP/kursspeicher"
           rclone copy r2:signalhub-magazine/kursspeicher/ "$RUNNER_TEMP/kursspeicher/" --include "*.json.gz" --include "schatten.json" || true
@@ -445,6 +528,7 @@ jobs:
 
   price-action-hub:
     needs: signal-hub
+    if: ${{ !cancelled() && needs.signal-hub.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       # Kein eigener Signal-Hub-Checkout noetig: Price-Action-Hub/src/pfade.py
@@ -641,91 +725,9 @@ jobs:
             Signal-Hub/data/katalysator_backtest.js
           retention-days: 1
 
-  # Kursspeicher (seit 2026-12-11, src/kursspeicher.py, Schritt 2 des
-  # Kursspeicher-Plans): EIN Tageskurs-Abruf fuer das ganze Universum nach
-  # R2 kursspeicher/ (rollierender 2-Jahres-Cache, kein Archiv). Eigener Job
-  # parallel zu Price-Action-Hub/Rotation und NICHT in den needs des
-  # deploy-Jobs: verzoegert die Morgendaten nicht, ein Fehler hier haelt
-  # nichts auf. Nur im 07:37-Slot (US geschlossen, Europa noch nicht offen
-  # -> alle Bars abgeschlossen) oder per Eingabe kursspeicher=true. Liest in
-  # diesem Schritt noch keine Engine; Umstellung des Scorers erst nach
-  # 5 Handelstagen mit >= 95 % Abdeckung (kursspeicher/status.json).
-  kursspeicher:
-    needs: signal-hub
-    if: needs.signal-hub.outputs.neue_daten == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Faellig? (07:37-Slot oder Eingabe kursspeicher=true)
-        id: faellig
-        run: |
-          STUNDE=$(date +%H)
-          if [ "${{ inputs.kursspeicher }}" = "true" ] || [ "$STUNDE" -lt 10 ]; then
-            echo "ja=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Nicht der 07:37-Slot (jetzt $STUNDE Uhr Berlin) - Kursspeicher uebersprungen."
-          fi
-
-      - name: Kursspeicher-Skript holen (nur src/kursspeicher.py)
-        if: steps.faellig.outputs.ja == 'true'
-        uses: actions/checkout@v4
-        with:
-          path: signal-hub-werkzeug
-          sparse-checkout: src/kursspeicher.py
-          sparse-checkout-cone-mode: false
-
-      - name: Signal-Hub-Ausgabe herunterladen (universum.json, signals.json)
-        if: steps.faellig.outputs.ja == 'true'
-        uses: actions/download-artifact@v4
-        with:
-          name: signal-hub-data
-          path: data
-
-      - uses: actions/setup-python@v5
-        if: steps.faellig.outputs.ja == 'true'
-        with:
-          python-version: '3.12'
-
-      - name: DNS-Workaround fuer GitHub-Runner (systemd-resolved "server misbehaving")
-        if: steps.faellig.outputs.ja == 'true'
-        run: |
-          sudo rm -f /etc/resolv.conf
-          printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\nnameserver 9.9.9.9\n' \
-            | sudo tee /etc/resolv.conf
-
-      - name: rclone installieren (kein Paketmanager auf Runner noetig)
-        if: steps.faellig.outputs.ja == 'true'
-        run: |
-          curl -fsSL --retry 3 --retry-all-errors --http1.1 -o /tmp/rclone.zip "https://downloads.rclone.org/rclone-current-linux-amd64.zip"
-          unzip -q /tmp/rclone.zip -d /tmp
-          sudo cp /tmp/rclone-*-linux-amd64/rclone /usr/local/bin/rclone
-
-      - name: R2-Remote konfigurieren
-        if: steps.faellig.outputs.ja == 'true'
-        run: |
-          mkdir -p ~/.config/rclone
-          cat > ~/.config/rclone/rclone.conf <<CONF
-          [r2]
-          type = s3
-          provider = Cloudflare
-          access_key_id = ${{ secrets.R2_ACCESS_KEY_ID }}
-          secret_access_key = ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          endpoint = ${{ secrets.R2_ENDPOINT }}
-          acl = private
-          no_check_bucket = true
-          CONF
-
-      - name: Kursspeicher aufbauen und nach R2 schreiben
-        if: steps.faellig.outputs.ja == 'true'
-        run: |
-          python3 -m pip install --quiet certifi
-          mkdir -p ks-alt ks-neu
-          rclone copy r2:signalhub-magazine/kursspeicher/ ks-alt/ || true
-          python3 signal-hub-werkzeug/src/kursspeicher.py --alt ks-alt --neu ks-neu --data data
-          # Nur geschriebene Maerkte (Notbremse) plus status.json - nie loeschen.
-          rclone copy ks-neu/ r2:signalhub-magazine/kursspeicher/
-
   rotation-dashboard:
     needs: signal-hub
+    if: ${{ !cancelled() && needs.signal-hub.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       # Gleiches Prinzip wie im price-action-hub-Job: nur die Ausgabedateien
@@ -844,6 +846,7 @@ jobs:
   # Kette, da dann price-action-hub/rotation-dashboard gar nicht erst starten).
   deploy:
     needs: [signal-hub, price-action-hub, rotation-dashboard]
+    if: ${{ !cancelled() && needs.signal-hub.result == 'success' && needs.price-action-hub.result == 'success' && needs.rotation-dashboard.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       # Nur fuer forward_test_review.py (seit 2026-08-23) - der deploy-Job
