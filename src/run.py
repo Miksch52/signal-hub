@@ -23,6 +23,7 @@ from datetime import datetime
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 import pfade
+from boersentage import ist_handelstag
 PROJEKT = pfade.PROJEKT
 DATA = pfade.DATA
 CONFIG = pfade.CONFIG
@@ -227,12 +228,19 @@ def state_save(s):
         json.dump(s, f, ensure_ascii=False, indent=2)
 
 def faellige_slots(c, state, jetzt=None):
-    """Zeit-Slots, deren Uhrzeit heute erreicht und noch nicht gesendet wurde."""
+    """Zeit-Slots, deren Uhrzeit heute erreicht und noch nicht gesendet wurde.
+
+    Boersenfreie Tage (seit 2026-12-26, boersentage.py): nur der erste Slot. Er
+    bringt samstags den Freitagsschluss, erzeugt die Wochenendausgabe und haelt
+    die Datenalter-Waechter (26 h) ruhig; die uebrigen haetten nichts Neues."""
     jetzt = jetzt or datetime.now()
     heute = jetzt.strftime("%Y-%m-%d")
     erledigt = set(state.get("gesendet", {}).get(heute, []))
     faellig = []
-    for slot in c["benachrichtigung"].get("zeiten", []):
+    zeiten = c["benachrichtigung"].get("zeiten", [])
+    if not ist_handelstag(jetzt.date()):
+        zeiten = zeiten[:1]
+    for slot in zeiten:
         try:
             hh, mm = map(int, slot.split(":"))
         except ValueError:
