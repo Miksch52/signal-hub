@@ -28,7 +28,7 @@ ZIEL="$HOME/Library/Application Support/SignalHub"
 mkdir -p "$ZIEL"
 
 cd "$PROJ/cloudflare-worker"
-for f in logbuch.json pivot_logbuch.json pivot_forward_archiv.json pivot_eval_state.json regime_logbuch.json staerkste_logbuch.json staerkste_archiv.json; do
+for f in logbuch.json pivot_logbuch.json pivot_forward_archiv.json pivot_eval_state.json regime_logbuch.json staerkste_logbuch.json staerkste_archiv.json signalgeber_logbuch.json signalgeber_archiv.json; do
   if /usr/local/bin/npx --yes wrangler r2 object get \
       "signalhub-magazine/_state/$f" --file="$ZIEL/$f.neu" --remote >/dev/null 2>&1 && [ -s "$ZIEL/$f.neu" ]; then
     mv -f "$ZIEL/$f.neu" "$ZIEL/$f"

@@ -16,7 +16,7 @@ PROJ="$(cd "$HIER/../.." && pwd)"
 QUELLE="$HOME/Library/Application Support/SignalHub"
 
 cd "$PROJ/cloudflare-worker"
-for f in logbuch.json pivot_logbuch.json pivot_forward_archiv.json pivot_eval_state.json regime_logbuch.json staerkste_logbuch.json staerkste_archiv.json; do
+for f in logbuch.json pivot_logbuch.json pivot_forward_archiv.json pivot_eval_state.json regime_logbuch.json staerkste_logbuch.json staerkste_archiv.json signalgeber_logbuch.json signalgeber_archiv.json; do
   if [ -f "$QUELLE/$f" ] && [ ! -s "$QUELLE/$f" ]; then
     echo "  ! Uebersprungen (leere Datei): $f"   # nie den R2-Stand mit nichts ueberschreiben
   elif [ -f "$QUELLE/$f" ]; then
