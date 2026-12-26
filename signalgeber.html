@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex,nofollow">
+<title>MTS · Momentum oder Value</title>
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+<!--
+  Signalgeber "Momentum oder Value" (seit 2026-12-26): reine Anzeige von
+  data/signalgeber.json (src/signalgeber.py). Öffentlich, ohne Depotdaten.
+  Rechnet nichts Eigenes außer der gefühlten Größe v(x) für die Balken, mit
+  alpha/lambda aus der Datei. Die Marktampel (data/top10.json) steht nur daneben.
+  Orange/Blau kennzeichnen die Gattung, nie gut oder schlecht (Rot/Grün/Gelb
+  bleiben laut DESIGN.md den Regeln vorbehalten).
+-->
+<style>
+:root{
+  --bg:#F3F5F4;--fl:#FFFFFF;--fl2:#E9EDEB;--li:#D2D9D6;--ti:#15201C;--t2:#55635D;
+  --ak:#0F6B5C;--ak-ti:#FFFFFF;--warn:#9A5B00;--warn-bg:#FBEBCB;--stop:#B3261E;--stop-bg:#FBE0DD;
+  --mom:#C2571A;--val:#2A6FBB;--mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0E1513;--fl:#161F1C;--fl2:#1F2A26;--li:#2B3833;--ti:#E7EFEC;--t2:#A3B2AC;
+  --ak:#5CCBB5;--ak-ti:#0E1513;--warn:#F0B95B;--warn-bg:#3A2C10;--stop:#FF8A80;--stop-bg:#3D1917;
+  --mom:#D9702F;--val:#4A8FD8;
+}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ti);font:16px/1.5 -apple-system,"SF Pro Text","Helvetica Neue",Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:max(18px,env(safe-area-inset-top)) 16px calc(44px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:18px}
+a{color:var(--ak)}
+header a{display:inline-flex;align-items:center;min-height:44px;font-size:14.5px;text-decoration:none}
+h1{font-size:28px;line-height:1.15;letter-spacing:-.02em;margin:0 0 6px;text-wrap:balance}
+h2{font-size:19px;line-height:1.25;letter-spacing:-.01em;margin:0}
+p{margin:0}
+.leise{color:var(--t2);font-size:14px}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.karte{background:var(--fl);border:1px solid var(--li);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.alt{background:var(--stop-bg);color:var(--stop);border-radius:10px;padding:12px 14px;font-size:15px}
+.momentum{--f:var(--mom)} .value{--f:var(--val)} .offen{--f:var(--t2)}
+
+/* Urteile: beide Märkte nebeneinander, zugleich die Auswahl für die Details */
+.maerkte{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+.markt{all:unset;box-sizing:border-box;cursor:pointer;background:var(--fl);border:1px solid var(--li);border-radius:10px;padding:16px;display:grid;grid-template-columns:58px 1fr;gap:4px 16px;align-content:start}
+.markt[aria-pressed=true]{border-color:var(--ak);outline:1px solid var(--ak);outline-offset:0}
+.licht{grid-row:1/4;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-size:27px;line-height:1;background:var(--fl2);border:3px solid var(--f,var(--li))}
+.markt .wo{font-size:14px;font-weight:600;color:var(--t2)}
+.markt b{font-size:24px;line-height:1.2;letter-spacing:-.015em}
+.markt .tag{grid-column:1/-1;border-top:1px solid var(--li);margin-top:10px;padding-top:10px;font-size:14.5px}
+.pille{display:inline-block;font:600 12.5px/1 var(--mono);padding:5px 8px;border-radius:5px;background:var(--fl2);color:var(--ti);white-space:nowrap}
+.pille.neu{background:var(--warn-bg);color:var(--warn)}
+.punkt{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--f);margin-right:7px}
+
+/* Echt gegen gefühlt: Balken um den Einstand herum */
+.duell{display:grid;gap:18px}
+.seite{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}
+.seite h3{font-size:16px;margin:0}
+.seite p{font-size:14.5px;color:var(--t2);grid-column:1/-1}
+.bahn{grid-column:1/-1;position:relative;height:34px;background:linear-gradient(var(--t2),var(--t2)) 50% 0/1px 100% no-repeat}
+.bahn i{position:absolute;height:15px}
+.bahn .echt{top:0;background:var(--f)}
+.bahn .gef{top:18px;border:1.5px solid var(--f)}
+.bahn i.plus{left:calc(50% + 1px);border-radius:0 4px 4px 0} .bahn i.minus{right:calc(50% + 1px);border-radius:4px 0 0 4px}
+.skala{display:grid;grid-template-columns:1fr auto 1fr;font-size:13px;color:var(--t2)}
+.skala span:last-child{text-align:right}
+.leg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;color:var(--t2)}
+.leg i{display:inline-block;width:18px;height:10px;margin-right:6px;border-radius:2px;background:var(--t2)}
+.leg i.hohl{background:none;border:1.5px solid var(--t2)}
+
+.zeile{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+.wahl{display:flex;border:1px solid var(--li);border-radius:8px;overflow:hidden}
+.wahl button{min-height:44px;padding:0 14px;border:0;background:var(--fl);color:var(--ti);font:600 14.5px/1.2 -apple-system,"SF Pro Text","Helvetica Neue",Arial,sans-serif;cursor:pointer}
+.wahl button+button{border-left:1px solid var(--li)}
+.wahl button[aria-pressed=true]{background:var(--ak);color:var(--ak-ti)}
+.wahl button:focus-visible{outline:2px solid currentColor;outline-offset:-5px}
+#bild svg{display:block;width:100%;touch-action:pan-y;border-radius:4px}
+#bild text{fill:var(--t2);font:12px var(--mono)}
+.ablese .paar{white-space:nowrap}
+.ablese{min-height:3em;font-size:14.5px}
+@media (min-width:600px){.ablese{min-height:1.5em}}
+
+.zwei{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:18px;align-items:start}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th{font-size:13px;font-weight:600;color:var(--t2);text-align:right;padding:6px 0 6px 10px}
+td{text-align:right;padding:9px 0 9px 10px;border-top:1px solid var(--li);font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;padding-left:0;font-family:inherit}
+td.wort,th.wort{text-align:left;font-family:inherit}
+.rolle{max-height:340px;overflow:auto}
+summary{cursor:pointer;font-weight:600;padding:9px 0;min-height:44px}
+details.karte{padding:7px 16px;display:block}
+details ul{margin:0 0 8px;padding-left:20px;font-size:15px;color:var(--t2)}
+details li{margin:7px 0} details li b{color:var(--ti)}
+:focus-visible{outline:2px solid var(--ak);outline-offset:2px}
+.markt:focus-visible{outline:2px solid var(--ak);outline-offset:3px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a href="../index.html">← Startseite</a>
+    <h1>Momentum oder Value: Was läuft gerade?</h1>
+    <p class="leise" id="stand" role="status">Daten werden geladen …</p>
+  </header>
+  <div class="alt" id="alt" role="alert" hidden></div>
+  <main id="inhalt" class="wrap" style="padding:0;max-width:none;margin:0;width:100%" hidden>
+    <div class="maerkte" id="maerkte" role="group" aria-label="Markt für die Details wählen"></div>
+    <p class="leise" id="ampel" hidden></p>
+    <section class="karte" aria-labelledby="d-titel">
+      <h2 id="d-titel"></h2>
+      <p id="d-satz"></p>
+      <div class="duell" id="duell"></div>
+      <div class="leg"><span><i></i>echt, in % zum Einstand</span><span><i class="hohl"></i>gefühlt nach Kahneman</span></div>
+    </section>
+    <section class="karte" aria-labelledby="v-titel">
+      <div class="zeile"><h2 id="v-titel">Buchgewinn der Halter im Verlauf</h2>
+        <div class="wahl" role="group" aria-label="Zeitraster"><button data-raster="wochen">Wöchentlich</button><button data-raster="tage">Täglich</button></div></div>
+      <p class="ablese" id="ablese"></p>
+      <div id="bild"></div>
+      <p class="leise">Der Streifen unter der Kurve zeigt das Urteil: Orange heißt Momentum, Blau heißt Value, Grau heißt kein klarer Sieger.</p>
+      <details><summary>Werte als Tabelle</summary><div class="rolle" tabindex="0" role="region" aria-label="Werte als Tabelle"><table id="werte"></table></div></details>
+    </section>
+    <div class="zwei">
+      <section class="karte" aria-labelledby="r-titel"><h2 id="r-titel">Wertentwicklung</h2><table id="rendite"></table><p class="leise" id="etf"></p></section>
+      <section class="karte" aria-labelledby="w-titel"><h2 id="w-titel">Letzte Wechsel</h2><table id="wechsel"></table></section>
+    </div>
+    <details class="karte"><summary>So entscheidet der Schiedsrichter</summary>
+      <ul>
+        <li><b>Einstand als Referenzpunkt:</b> Menschen messen Gewinn und Verlust an dem Preis, den sie bezahlt haben. Den kennt niemand genau. Geschätzt wird er als Durchschnittskurs der letzten 252 Handelstage, gewichtet nach Handelsvolumen. Jüngere Tage zählen mehr.</li>
+        <li><b>Gefühlte Größe:</b> Nach Kahneman und Tversky wiegt ein Verlust etwa 2,25-mal so schwer wie ein gleich großer Gewinn, und jedes weitere Prozent zählt etwas weniger. 10 % Gewinn fühlen sich an wie +7,6, 10 % Verlust wie −17,1.</li>
+        <li><b>Urteil:</b> Es führt die Gattung, deren Käufer sich deutlich besser fühlen. Dafür braucht es mehr als 3 gefühlte Punkte Abstand. Darunter gibt es keinen klaren Sieger.</li>
+        <li><b>Woche und Tag:</b> Das Urteil gilt immer für eine abgeschlossene Woche. Der Tagesstand rechnet mit dem letzten Schlusskurs und warnt früher, springt aber doppelt so oft.</li>
+      </ul></details>
+    <details class="karte"><summary>Was der Signalgeber nicht kann</summary>
+      <ul>
+        <li><b>Keine Prognose:</b> Er zeigt, was bisher lief. In der Rückrechnung (USA ab 2017, Europa ab 2018) sagte das Urteil nicht voraus, welche Gattung in den nächsten vier Wochen vorn liegt.</li>
+        <li><b>Test läuft:</b> <span id="test"></span></li>
+        <li><b>Nur Anzeige:</b> Das Urteil ändert weder Marktampel noch Score, Listen oder Positionsgröße. Es ist keine Kauf- oder Verkaufsempfehlung.</li>
+        <li><b>ETFs als Stellvertreter:</b> „Value“ meint hier günstig bewertete Aktien nach den Regeln von MSCI. Einzelne Aktien können sich ganz anders verhalten. Beide ETFs können dieselbe Aktie enthalten.</li>
+      </ul></details>
+  </main>
+</div>
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const NAME={momentum:'Momentum führt',value:'Value führt',offen:'Kein klarer Sieger'},KURZ={momentum:'Momentum',value:'Value',offen:'Kein Sieger'},BILD={momentum:'🚀',value:'💎',offen:'↔️'};
+const FARBE={momentum:'var(--mom)',value:'var(--val)',offen:'var(--li)'};
+const betrag=(x,n=1)=>Math.abs(x).toFixed(n).replace('.',',');
+const zahl=(x,n=1)=>x==null?'–':(Number(betrag(x,n).replace(',','.'))===0?'':x>0?'+':'−')+betrag(x,n);
+const proz=x=>x==null?'–':zahl(x)+' %';
+const tag=t=>t.slice(8)+'.'+t.slice(5,7)+'.'+t.slice(0,4),kurz=t=>t.slice(8)+'.'+t.slice(5,7)+'.';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let D,markt='us',raster='wochen';
+const lies=k=>{try{return localStorage.getItem('signalgeber_'+k)}catch(e){return null}},merke=(k,v)=>{try{localStorage.setItem('signalgeber_'+k,v)}catch(e){}};
+const gefuehlt=x=>x>=0?Math.pow(x,D.regeln.alpha):-D.regeln.lambda*Math.pow(-x,D.regeln.alpha);
+
+function karten(){
+  $('maerkte').innerHTML=Object.entries(D.maerkte).map(([k,m])=>{
+    const w=m.woche,t=m.tag,neu=t.u!==w.u;
+    return `<button class="markt ${w.u}" data-markt="${k}" aria-pressed="${k===markt}"><span class="licht" aria-hidden="true">${BILD[w.u]}</span>
+      <span class="wo">${esc(m.name)}</span><b>${NAME[w.u]}</b><span class="leise">seit ${w.seit_mindestens?'mindestens ':''}${tag(w.seit)}</span>
+      <span class="tag"><span class="pille${neu?' neu':''}">${neu?'⚠️ Tag dreht':'Tag bestätigt'}</span> ${neu?`Tagesstand ${kurz(t.t)}: ${NAME[t.u]}.`:`Stand ${kurz(t.t)}, Abstand ${betrag(t.a)} Punkte.`}</span></button>`}).join('');
+}
+function duell(m){
+  const t=m.tag,G=[['momentum','Momentum-Käufer',t.m],['value','Value-Käufer',t.v]];
+  const max=Math.max(10,...G.flatMap(g=>[Math.abs(g[2]),Math.abs(gefuehlt(g[2]))]))*1.04;
+  const lage=x=>Math.abs(x)<0.05?'genau am Einstand':`${betrag(x)} % im ${x<0?'Minus':'Plus'}`;
+  $('d-titel').textContent=`${m.name}: Wer sitzt auf Gewinnen?`;
+  const mon=m.rendite['1M'],d=mon.momentum==null?null:mon.momentum-mon.value;
+  const gegen=d!=null&&(t.u==='value'&&d>1.5?'Momentum':t.u==='momentum'&&d<-1.5?'Value':'');
+  $('d-satz').textContent=`Momentum-Käufer liegen im Schnitt ${lage(t.m)}, Value-Käufer ${lage(t.v)}.`+(gegen?` Im letzten Monat lief aber ${gegen} besser, um ${betrag(d)} Prozentpunkte.`:'');
+  const b=(x,c)=>`<i class="${c} ${x<0?'minus':'plus'}" style="width:${(Math.abs(x)/max*50).toFixed(2)}%"></i>`;
+  $('duell').innerHTML=G.map(([k,n,x])=>`<div class="seite ${k}"><h3><span class="punkt"></span>${n}</h3><span class="num"><b>${proz(x)}</b></span>
+    <div class="bahn" role="img" aria-label="${n}: echt ${proz(x)}, gefühlt ${zahl(gefuehlt(x))}">${b(x,'echt')}${b(gefuehlt(x),'gef')}</div>
+    <p>Gefühlt <span class="num">${zahl(gefuehlt(x))}</span></p></div>`).join('')+`<div class="skala"><span>Verlust</span><span>Einstand</span><span>Gewinn</span></div>`;
+}
+function verlauf(m){
+  const R=m[raster],B=Math.max(280,$('bild').clientWidth),H=B<500?250:290,l=44,r=B<500?12:92,o=10,u=44;
+  const a=R.flatMap(x=>[x.m,x.v]).concat(0);let lo=Math.min(...a),hi=Math.max(...a);
+  const st=[2,5,10,20,50].find(s=>(hi-lo)/s<=6)||100;lo=Math.floor(lo/st)*st;hi=Math.ceil(hi/st)*st;
+  const X=i=>l+i*(B-l-r)/(R.length-1),Y=y=>o+(hi-y)*(H-o-u)/(hi-lo),br=(B-l-r)/(R.length-1);
+  let g='';for(let y=lo;y<=hi;y+=st)g+=`<line x1="${l}" x2="${B-r}" y1="${Y(y)}" y2="${Y(y)}" stroke="${y?'var(--li)':'var(--t2)'}"/><text x="${l-8}" y="${Y(y)+4}" text-anchor="end">${zahl(y,0)}</text>`;
+  for(const i of [0,Math.round((R.length-1)/2),R.length-1])g+=`<text x="${X(i)}" y="${H-4}" text-anchor="${i===0?'start':i===R.length-1?'end':'middle'}">${kurz(R[i].t)}${i===0?R[i].t.slice(2,4):''}</text>`;
+  R.forEach((x,i)=>{const x0=Math.max(l,X(i)-br/2),x1=Math.min(B-r,X(i)+br/2);g+=`<rect x="${x0}" y="${H-u+12}" width="${x1-x0+.4}" height="9" shape-rendering="crispEdges" fill="${FARBE[x.u]}"/>`});
+  for(const [k,c] of [['m','--mom'],['v','--val']])g+=`<polyline fill="none" stroke="var(${c})" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${R.map((x,i)=>X(i).toFixed(1)+','+Y(x[k]).toFixed(1)).join(' ')}"/>`;
+  if(r>50){let ym=Y(R.at(-1).m),yv=Y(R.at(-1).v);if(Math.abs(ym-yv)<16){const c=(ym+yv)/2,d=ym<yv?-8:8;ym=c+d;yv=c-d}
+    g+=`<text x="${B-r+10}" y="${ym+4}">Momentum</text><text x="${B-r+10}" y="${yv+4}">Value</text>`}
+  $('bild').innerHTML=`<svg viewBox="0 0 ${B} ${H}" height="${H}" tabindex="0" role="img" aria-label="Buchgewinn der Halter in Prozent, ${raster==='wochen'?'wöchentlich':'täglich'}, mit Pfeiltasten ablesbar">${g}<g id="kr" style="display:none"><line y1="${o}" y2="${H-u+21}" stroke="var(--ti)"/><circle r="4.5" fill="var(--mom)" stroke="var(--fl)" stroke-width="2"/><circle r="4.5" fill="var(--val)" stroke="var(--fl)" stroke-width="2"/></g></svg>`;
+  const svg=$('bild').firstChild,kr=$('kr');let akt=R.length-1;
+  const text=i=>{const x=R[i];$('ablese').innerHTML=`<span class="num">${tag(x.t)}</span> · <span class="paar momentum"><span class="punkt"></span>Momentum <b class="num">${proz(x.m)}</b></span> · <span class="paar value"><span class="punkt"></span>Value <b class="num">${proz(x.v)}</b></span> · ${NAME[x.u]}`};
+  const zeig=i=>{akt=Math.max(0,Math.min(R.length-1,i));const [li,c1,c2]=kr.children;li.setAttribute('x1',X(akt));li.setAttribute('x2',X(akt));
+    c1.setAttribute('cx',X(akt));c1.setAttribute('cy',Y(R[akt].m));c2.setAttribute('cx',X(akt));c2.setAttribute('cy',Y(R[akt].v));kr.style.display='';text(akt)};
+  const weg=()=>{kr.style.display='none';akt=R.length-1;text(akt)};
+  svg.onpointermove=svg.onpointerdown=e=>{const b=svg.getBoundingClientRect();zeig(Math.round(((e.clientX-b.left)*B/b.width-l)/br))};
+  svg.onpointerleave=svg.onblur=weg;svg.onkeydown=e=>{const s={ArrowLeft:-1,ArrowRight:1}[e.key];if(s){e.preventDefault();zeig(akt+s)}};
+  text(akt);
+  document.querySelectorAll('[data-raster]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.raster===raster));
+  $('werte').innerHTML='<tr><th>Datum</th><th>Momentum</th><th>Value</th><th class="wort">Urteil</th></tr>'+[...R].reverse().map(x=>`<tr><td class="num">${tag(x.t)}</td><td>${proz(x.m)}</td><td>${proz(x.v)}</td><td class="wort">${KURZ[x.u]}</td></tr>`).join('');
+}
+function tabellen(m){
+  const Z={'1W':'1 Woche','1M':'1 Monat','3M':'3 Monate','6M':'6 Monate'};
+  $('rendite').innerHTML='<tr><th>Zeitraum</th><th>Momentum</th><th>Value</th><th class="wort">Vorn</th></tr>'+Object.entries(Z).map(([k,n])=>{
+    const x=m.rendite[k],d=x.momentum==null||x.value==null?null:x.momentum-x.value;
+    return `<tr><td>${n}</td><td>${proz(x.momentum)}</td><td>${proz(x.value)}</td><td class="wort">${d==null?'–':Math.abs(d)<0.05?'gleichauf':`<span class="${d>0?'momentum':'value'}"><span class="punkt"></span></span>${d>0?'Momentum':'Value'}`}</td></tr>`}).join('');
+  $('etf').textContent=`Mit Ausschüttungen. Momentum: ${m.etf.momentum}, Value: ${m.etf.value} (iShares, MSCI-Index)`+(markt==='eu'?', Kurse aus London in Pence.':', Kurse in Dollar.');
+  $('wechsel').innerHTML='<tr><th>Woche bis</th><th class="wort">Von</th><th class="wort">Zu</th></tr>'+(m.wechsel.map(w=>`<tr><td class="num">${tag(w.t)}</td><td class="wort">${KURZ[w.von]}</td><td class="wort"><span class="${w.zu}"><span class="punkt"></span></span>${KURZ[w.zu]}</td></tr>`).join('')||'<tr><td colspan="3">Noch kein Wechsel im Datenbestand.</td></tr>');
+}
+function details(){const m=D.maerkte[markt];duell(m);verlauf(m);tabellen(m)}
+function test(){
+  const t=D.test,u=t.urteil;
+  $('test').textContent=u?(u.belegt?`Belegt am ${tag(u.datum)}: Die genannte Gattung lief danach im Schnitt ${zahl(u.vorsprung_pp)} Punkte besser.`:`Ergebnis vom ${tag(u.datum)}: Ein Nutzen für die Zukunft ist nicht belegt (${u.grund}).`)
+    :`Seit Dezember 2026 wird jede vierte Woche geprüft, ob die genannte Gattung danach besser lief. ${t.reif} von ${t.termine} Terminen sind ausgewertet, das Ergebnis kommt frühestens am ${tag(t.urteil_am)}.`;
+}
+function start(d){
+  D=d;if(D.maerkte[lies('markt')])markt=lies('markt');if(lies('raster')==='tage')raster='tage';
+  const st=Object.values(D.maerkte).map(m=>m.stand).sort()[0],alter=(Date.now()-new Date(st+'T22:00:00Z'))/864e5;
+  $('stand').textContent=`Schlusskurse bis ${tag(st)}. Das Urteil gilt für die letzte abgeschlossene Woche.`;
+  if(alter>5){$('alt').hidden=false;$('alt').textContent=`Die Daten sind ${Math.floor(alter)} Tage alt. Der letzte Cloud-Lauf hat keine neuen Kurse geliefert.`}
+  $('inhalt').hidden=false;karten();details();test();
+  let b=innerWidth;addEventListener('resize',()=>{if(innerWidth!==b){b=innerWidth;verlauf(D.maerkte[markt])}});
+}
+document.addEventListener('click',e=>{
+  const m=e.target.closest('[data-markt]'),r=e.target.closest('[data-raster]');
+  if(m){markt=m.dataset.markt;merke('markt',markt);document.querySelectorAll('[data-markt]').forEach(b=>b.setAttribute('aria-pressed',b===m));details()}
+  if(r){raster=r.dataset.raster;merke('raster',raster);verlauf(D.maerkte[markt])}
+});
+const hol=u=>fetch(u,{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});
+hol('data/signalgeber.json').then(start).catch(()=>{$('stand').textContent='';$('alt').hidden=false;$('alt').textContent='Die Daten konnten nicht geladen werden. Bitte die Seite neu laden.'});
+hol('data/top10.json').then(d=>{
+  const L={rot:'🔴 Rot',gelb:'🟡 Gelb',gruen:'🟢 Grün'},a=d.marktampeln||{},t=['USA','Europa'].filter(m=>L[a[m]]).map(m=>`${m} ${L[a[m]]}`);
+  if(t.length){$('ampel').hidden=false;$('ampel').textContent=`Marktampel: ${t.join(' · ')}. Sie sagt, ob du kaufen darfst. Der Signalgeber sagt nur, welche Gattung gerade besser läuft.`}
+}).catch(()=>{});
+})();
+</script>
+</body>
+</html>
