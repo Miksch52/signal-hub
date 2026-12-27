@@ -76,3 +76,18 @@ jobs:
       - name: Sammeldatei nach R2 schreiben
         if: steps.da.outputs.ja == 'true'
         run: rclone copyto "$RUNNER_TEMP/ki/index.json" r2:signalhub-magazine/magazin-ki/index.json
+
+      # TraderFox-Themen der Woche und Mail-Signale (seit 2026-12-27,
+      # src/traderfox_woche.py): ebenfalls NUR ins private magazin-ki/. Bricht
+      # das Skript ab, bleibt der alte Stand in R2 stehen. Die config.json liegt
+      # nur auf dem Runner und wird nirgends hochgeladen.
+      - name: TraderFox-Themen der Woche
+        if: steps.da.outputs.ja == 'true'
+        env:
+          SIGNALHUB_CONFIG_JSON: ${{ secrets.SIGNALHUB_CONFIG_JSON }}
+          SIGNALHUB_IMAP_PASSWORD: ${{ secrets.SIGNALHUB_IMAP_PASSWORD }}
+        run: |
+          rclone copy r2:signalhub-magazine/magazin-ki/ "$RUNNER_TEMP/ki/" --include "/themen.json"
+          printf '%s' "$SIGNALHUB_CONFIG_JSON" > config.json
+          python3 src/traderfox_woche.py --index "$RUNNER_TEMP/ki/index.json" --themen "$RUNNER_TEMP/ki/themen.json" --mails
+          rclone copyto "$RUNNER_TEMP/ki/themen.json" r2:signalhub-magazine/magazin-ki/themen.json

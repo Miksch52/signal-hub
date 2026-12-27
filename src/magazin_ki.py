@@ -74,12 +74,12 @@ def seiten_text(pfad):
     return seiten
 
 
-def frage_gemini(text, schluessel, modell):
+def frage_gemini(text, schluessel, modell, aufgabe=AUFGABE, schema=SCHEMA):
     koerper = {
-        "systemInstruction": {"parts": [{"text": AUFGABE}]},
+        "systemInstruction": {"parts": [{"text": aufgabe}]},
         "contents": [{"role": "user", "parts": [{"text": text}]}],
         "generationConfig": {"responseMimeType": "application/json",
-                             "responseJsonSchema": SCHEMA, "maxOutputTokens": 32000},
+                             "responseJsonSchema": schema, "maxOutputTokens": 32000},
     }
     anfrage = urllib.request.Request(
         URL.format(modell), data=json.dumps(koerper).encode(),
