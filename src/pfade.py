@@ -138,6 +138,9 @@ PIVOT_FORWARD_ARCHIV = os.path.join(LOKAL, "pivot_forward_archiv.json")
 # als die 120-Tage-Kappung des Logbuchs.
 STAERKSTE_LOGBUCH = os.path.join(LOKAL, "staerkste_logbuch.json")
 STAERKSTE_ARCHIV = os.path.join(LOKAL, "staerkste_archiv.json")
+# Signalgeber "Momentum oder Value" (seit 2026-12-26, signalgeber.py)
+SIGNALGEBER_LOGBUCH = os.path.join(LOKAL, "signalgeber_logbuch.json")
+SIGNALGEBER_ARCHIV = os.path.join(LOKAL, "signalgeber_archiv.json")
 REGIME_LOGBUCH = os.path.join(LOKAL, "regime_logbuch.json")  # Forward-Log des Markt-Regimes je Markt
 # Plausibilitaetswaechter (seit 2026-08-23, siehe quellen_watchdog.py): Tages-
 # Historie der Trefferzahlen je Rohsignal-Quelle + Anti-Spam-Zustand fuer den

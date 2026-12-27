@@ -154,6 +154,11 @@ def pipeline(c, push=False):
         lauf("staerkste.py")
         lauf("staerkste.py", "--log")
         lauf("staerkste.py", "--evaluate")
+        # Signalgeber "Momentum oder Value" (seit 2026-12-26): vier ETF-Reihen,
+        # unabhaengig von allen anderen Schritten; reine Anzeige mit Forward-Test.
+        lauf("signalgeber.py")
+        lauf("signalgeber.py", "--log")
+        lauf("signalgeber.py", "--evaluate")
         # Trefferquoten des Momentum-Scores (Tier A/B, Forward-Test gegen das
         # Score-Logbuch). Teilt den Tages-Yahoo-Cache mit dem Scorer -> billig.
         lauf("score_backtest.py")
