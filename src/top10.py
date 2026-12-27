@@ -306,6 +306,8 @@ def log_felder(signals, pivot, top_setups=None):
             "pflicht_ok": not fehlt, "pflicht_fehlt": fehlt,
             "score": s.get("score"), "rs_rating": s.get("rs_rating"),
             "canslim_erfuellt": cs.get("erfuellt"), "canslim_bekannt": cs.get("bekannt"),
+            # Messfeld seit 2026-12-27 (schaetzungen.py), ohne Einfluss auf Rang und Pflicht
+            "gewinn_trend": (s.get("gewinn_trend") or {}).get("richtung"),
             "abstand_pct": abstand_zum_pivot(pv), "stop_pct": pv.get("stop_pct"),
             "marktampel": (s.get("marktampel") or {}).get("ampel"),
             "konfluenz": len((s.get("quellen") or {}).get("unabhaengig") or []),

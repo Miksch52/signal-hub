@@ -100,7 +100,7 @@ def test_canslim_laeuft_nach_ampel_und_institutionen():
 
 def test_caches_werden_in_der_cloud_gesichert():
     y = open(os.path.join(HIER, "..", ".github", "workflows", "pipeline.yml"), encoding="utf-8").read()
-    for name in ("fundamental_cache.json", "code33_cache.json"):
+    for name in ("fundamental_cache.json", "code33_cache.json", "schaetzungen_cache.json"):
         assert f"rclone copy r2:signalhub-magazine/_state/{name}" in y
         assert re.search(rf"zustand_waechter\.py .*{name}\" r2:", y)
 

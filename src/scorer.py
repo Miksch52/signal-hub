@@ -36,6 +36,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 import canslim
+import schaetzungen
 import feld_abdeckung
 import institutional_13f
 import ticker_resolver
@@ -2962,6 +2963,8 @@ def score_alle(limit=None):
     f_sektor_staerke(ergebnisse, etf_rang, gew, gew_summe, schwellen)
     f_fundamental(ergebnisse, gew, gew_summe, schwellen, yop, ycrumb)
     f_code33(ergebnisse, yop, ycrumb, schwellen, gew, gew_summe)
+    # Gewinnschaetzungen der Analysten (seit 2026-12-27): reine Anzeige, kein Score
+    schaetzungen.ergaenze(ergebnisse, yop, ycrumb, UA, schwellen["beobachten"], abruf_reihenfolge)
     f_institutional_trend(ergebnisse, gew, gew_summe, schwellen)
     f_institutional(ergebnisse, yop, ycrumb, schwellen)
     f_underowned(ergebnisse)
@@ -3047,12 +3050,12 @@ def score_alle(limit=None):
     # zusaetzliche, schlanke Ausgaben statt signals.json zu veraendern -
     # setup-detail.html liest weiterhin unveraendert aus der vollen Datei:
     #   signals_uebersicht.json - wie signals.json, aber je Treffer ohne
-    #     chart/trend_template/institutional/institutional_trend/underowned.
+    #     chart/trend_template/institutional/institutional_trend/underowned/schaetzungen.
     #   signals_charts.json     - NUR die chart-Objekte, nach Ticker
     #     geschluesselt; signal-hub.html laedt sie erst beim ersten
     #     aufgeklappten Mini-Chart, nicht beim Erstladen.
     _UEBERSICHT_AUSSCHLUSS = ("chart", "trend_template", "institutional",
-                              "institutional_trend", "underowned")
+                              "institutional_trend", "underowned", "schaetzungen")
     treffer_schlank = [
         {k: v for k, v in e.items() if k not in _UEBERSICHT_AUSSCHLUSS}
         for e in ergebnisse
