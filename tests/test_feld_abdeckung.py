@@ -9,7 +9,7 @@ import feld_abdeckung as fa  # noqa: E402
 def voll(markt="USA"):
     return {"markt": markt, "rs_rating": 90, "trend_template": {"erfuellt": 8}, "sektor": "Tech",
             "earnings": {"status": "termin"}, "code33": {"anzahl_erfuellt": 2},
-            "canslim": {"bekannt": 6},
+            "canslim": {"bekannt": 6}, "gewinn_trend": {"richtung": "steigt"},
             "faktoren": {"volumen_bestaetigung": {"detail": "Vol 5T/50T 1.4x"},
                          "smart_money": {"detail": "U/D-Vol 1.3 (50T)"},
                          "fundamental": {"detail": "EPS 30% / Umsatz 20% (Quartal, YoY)"},

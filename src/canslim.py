@@ -5,7 +5,8 @@ Kein Score, kein Filter: erst nach Forward-Test (Backtest-Pflicht, CLAUDE.md).
 Fehlt die Datengrundlage, ist der Buchstabe "unbekannt" (None) und zaehlt
 weder als erfuellt noch als verfehlt.
 
-  C  Quartalsgewinn >= +25 % zum Vorjahresquartal (Code 33 bzw. Yahoo-Quartal)
+  C  Quartalsgewinn >= +25 % zum Vorjahresquartal (Code 33 bzw. Yahoo-Quartal).
+     Gewinn nach Verlust: nicht berechenbar -> unbekannt; Verlust: verfehlt
   A  Jahresgewinn >= +25 %: Nasdaq-EPS, sonst Nettogewinn des letzten
      Geschaeftsjahres (Yahoo, seit 2026-12-13), sonst zwei Quartale in Folge.
      Der Nettogewinn muss zugleich ueber allen frueheren Jahren im Abruf liegen:
@@ -42,6 +43,18 @@ def _pct(x):
     return f"{x * 100:+.0f} %"
 
 
+def quartalslage(c33):
+    """'turnaround' (Gewinn nach Verlust), 'verlust' oder None. Seit 2026-12-27: diese
+    Werte standen bis dahin als "keine Quartalszahlen" da, obwohl die Reihe vorlag.
+    eps_erfuellt ohne eps_yoy_pct heisst laut yahoo_code33: Vorjahr <= 0, jetzt Gewinn."""
+    if not (c33 or {}).get("verfuegbar") or c33.get("eps_yoy_pct") is not None:
+        return None
+    if c33.get("eps_erfuellt"):
+        return "turnaround"
+    m = c33.get("marge_aktuell_pct")
+    return "verlust" if isinstance(m, (int, float)) and m < 0 else None
+
+
 def bewerte(e):
     """{'C': {'ok': True/False/None, 'text': ...}, ...} fuer einen Treffer."""
     f = e.get("faktoren") or {}
@@ -58,9 +71,15 @@ def bewerte(e):
     elif fz.get("eps_g") is not None and fz.get("quelle") != "nasdaq":
         q = fz["eps_g"]
         quelle = "EPS Quartal (" + ("Trend-Screener" if fz.get("quelle") == "trendscreener" else "Yahoo") + ")"
-    r["C"] = ({"ok": q >= SCHWELLE_GEWINN, "text": f"{quelle} {_pct(q)}"} if q is not None
-              else {"ok": None, "text": ("nur Halbjahres-/Jahreszahlen" if e.get("code33_grund") == "nur_jahr"
-                                        else "keine Quartalszahlen")})
+    if q is not None:
+        r["C"] = {"ok": q >= SCHWELLE_GEWINN, "text": f"{quelle} {_pct(q)}"}
+    elif quartalslage(c33) == "turnaround":
+        r["C"] = {"ok": None, "text": f"Gewinn nach Verlust im Vorjahresquartal, Wachstum nicht berechenbar (Quartal {c33.get('quartal')})"}
+    elif quartalslage(c33) == "verlust":
+        r["C"] = {"ok": False, "text": f"Verlust im Quartal {c33.get('quartal')}"}
+    else:
+        r["C"] = {"ok": None, "text": ("nur Halbjahres-/Jahreszahlen" if e.get("code33_grund") == "nur_jahr"
+                                       else "keine Quartalszahlen")}
 
     # A - jaehrlich / nachhaltig
     if fz.get("quelle") == "nasdaq" and fz.get("eps_g") is not None:
