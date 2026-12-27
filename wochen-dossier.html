@@ -1154,6 +1154,41 @@ function notizBinden(d, sp){
     }, () => { knopf.disabled = false; meldung.textContent = 'Nicht gespeichert, keine Verbindung zum Gist. Dein Text bleibt hier stehen.'; });
   };
 }
+// Seit 2026-12-27: Themen aus den eigenen TraderFox-Magazinen und Treffer zu den
+// Wochen-Kandidaten (Worker /magazin-ki?woche=1, nur mit Gist-Token; Quelle
+// src/traderfox_woche.py). Abo-Inhalt: nie in wochen_dossier.json oder ins PDF.
+const TF_ART = {jahreshoch:'Jahreshoch', jahrestief:'Jahrestief', trendtemplate:'Trend-Template', kursalarm:'Kursalarm',
+  tagesperf:'Tagesbewegung', chartanalyse:'Chartanalyse', chartsignal:'Chartsignal', alert:'Alarm'};
+const tfTag = s => /^\d{4}-\d{2}-\d{2}/.test(s || '') ? s.slice(8, 10) + '.' + s.slice(5, 7) + '.' : '';
+function pTraderfox(d, r){
+  const kand = d.kandidaten || [], ab = r.abgleich || {};
+  const mit = kand.filter(k => ab[k.ticker] && (ab[k.ticker].magazine.length || ab[k.ticker].mails.length));
+  const ohne = kand.filter(k => !mit.includes(k)).map(k => k.ticker);
+  const themen = (r.themen || []).map(t => `<div class="zeile"><div class="kopfz"><b>${esc(t.titel)}</b>` +
+    `${t.seit ? ` <span class="chip">seit ${esc(t.seit.replace(/^\d+-/, ''))}</span>` : ''}</div>` +
+    `<div>${esc(t.kern)}</div><div class="werte">${(t.werte || []).map(w => esc(w.name)).join(', ')} · ${esc((t.magazine || []).join(', '))}</div></div>`).join('');
+  return '<h3>TraderFox: Themen der Magazine</h3>' + (themen || '<div class="hinweis">Noch keine Themen gesammelt.</div>') +
+    '<h3>TraderFox zu den Kandidaten</h3>' + mit.map(k => {
+      const a = ab[k.ticker];
+      return `<div class="zeile"><div class="kopfz">${tkKnopf(k.ticker, k.name)}<span class="nm">${esc(k.name || '')}</span></div>` +
+        a.magazine.map(m => `<div>${esc(m.these || '')} <span class="werte">${esc(m.magazin || '')}, ${tfTag(m.datum)}${m.seite ? ', S. ' + esc(String(m.seite)) : ''}</span></div>`).join('') +
+        (a.mails.length ? `<div class="werte">Mail: ${a.mails.map(m => esc(TF_ART[m.art] || m.art) + ' ' + tfTag(m.datum)).join(' · ')}</div>` : '') + '</div>';
+    }).join('') + (ohne.length ? `<div class="hinweis">Ohne Erwähnung: ${ohne.map(esc).join(', ')}.</div>` : '') +
+    `<div class="hinweis">KI-Kurzfassung aus deinen Magazinen${r.themen_stand ? ', Themen vom ' + tfTag(r.themen_stand) : ''}${r.mails_stand ? ', Mails bis ' + tfTag(r.mails_stand) : ''}<br>` +
+    'Reine Anzeige: Eine Erwähnung ist kein Kaufgrund und zählt in keinem Score.</div>';
+}
+async function ladeTraderfox(d, G){
+  const host = document.getElementById('p-traderfox');
+  if(!host) return;
+  try{
+    const q = (d.kandidaten || []).map(k => '&wert=' + encodeURIComponent(k.ticker + '~' + (k.name || ''))).join('');
+    const a = await fetch('https://mts-cors.miksch267.workers.dev/magazin-ki?woche=1' + q, {headers:{Authorization:'Bearer ' + G.token()}, signal:AbortSignal.timeout(12000)});
+    if(!a.ok) throw new Error(a.status);
+    const r = await a.json();
+    if(!r.abgleich) throw new Error('alter Worker');
+    host.innerHTML = pTraderfox(d, r);
+  }catch(e){ host.innerHTML = '<h3>TraderFox</h3><div class="hinweis">Themen und Abgleich gerade nicht erreichbar.</div>'; }
+}
 async function ladePrivat(d){
   const host = document.getElementById('privat');
   const G = window.MtsGist;
@@ -1180,10 +1215,11 @@ async function ladePrivat(d){
       notizen = Array.isArray(l) ? l.map(String) : [];
     }catch(e){ sp = null; }
     host.innerHTML = kopf + pPositionen(d, daten.trades) + pFokus(d, daten.watchlist, daten.planned) +
-      pWatchlistTermine(d, stufe2, daten) + pZitate(d, lex) +
+      pWatchlistTermine(d, stufe2, daten) + '<div id="p-traderfox"></div>' + pZitate(d, lex) +
       (sp ? `<div id="p-notiz">${pNotiz(d, notizen)}</div>` : '<div class="hinweis">Eigene Notizen gerade nicht lesbar.</div>') +
       `<div class="hinweis">Nur gelesen, bis auf deine Notizen auf Knopfdruck. ${mehr('../heute.html', 'Zur Fokus-Ansicht Heute')}</div>`;
     if(sp) notizBinden(d, sp);
+    ladeTraderfox(d, G);
     const ol = document.querySelector('.toc [data-buch="eins"] ol');
     if(ol && !ol.querySelector('a[href="#privat"]')){
       const li = document.createElement('li'), a = document.createElement('a');
