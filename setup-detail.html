@@ -417,6 +417,11 @@
   @media(max-width:480px){.gt-tab .qtable{min-width:0;width:100%} .gt-tab .qtable th,.gt-tab .qtable td{padding:6px 5px}}
   /* Eigentuemerstruktur (seit 2026-12-26): bewusst keine Ampelfarben - wem
      eine Aktie gehoert, ist eine Lage, kein gut oder schlecht. */
+  .dd-teile{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 18px}
+  .dd-teil b{display:block;font-size:14px;line-height:1.35}
+  .dd-teil .dd-hand{font-size:26px;line-height:1.2}
+  .dd-teil em{display:block;font-style:normal;font-size:12px;color:var(--muted);line-height:1.45;margin-top:3px}
+  @media(max-width:560px){.dd-teile{grid-template-columns:1fr}}
   .eig{--eig-ins:var(--primary);--eig-inst:#7C93AD;--eig-rest:#D3CDBC}
   .eig-satz{font-size:14px;line-height:1.5;max-width:70ch;margin-bottom:14px}
   .eig-balken{display:flex;gap:2px;height:16px;border-radius:5px;overflow:hidden;margin-bottom:12px}
@@ -850,7 +855,7 @@ function renderDirekt(t){
       gegen alle anderen Treffer und lassen sich für einen Einzeltitel nicht nachbauen. Das sagt nichts über
       die Qualität dieses Werts aus, nur dass er (noch) kein Kandidat im Scan ist. Alles Übrige unten (Chart,
       Fundamentaldaten, Quartalszahlen, Code 33, Bilanzforensik, Dividendenkontinuität, Innerer Wert,
-      👥 Eigentümerstruktur, 🔬 Tiefenanalyse)
+      👍 Drei-Daumen-Regel, 👥 Eigentümerstruktur, 🔬 Tiefenanalyse)
       läuft live und unabhängig vom Scan — genau wie bei jedem erfassten Ticker.
       <a href="signal-hub.html">→ zum Signal Hub</a>
     </div>
@@ -868,6 +873,8 @@ function renderDirekt(t){
         </div>
       </div>
     </details>
+
+    ${daumenBlock()}
 
     ${eigentuemerBlock()}
 
@@ -943,6 +950,7 @@ function renderDirekt(t){
   ladeDividenden(t.ticker, t.ticker);
   starteTiefenanalyse(t);
   ladeForensik(t.ticker, t.ticker);
+  ladeDaumen(t.ticker);
   ladeEigentuemer(t.ticker);
   document.getElementById('stand').textContent = 'Live-Kurs · kein Signal-Hub-Scan';
 }
@@ -3593,6 +3601,8 @@ function render(sig, piv, pa, regime){
     ${canslimBlock(t)}
     <div id="magazinki"></div>
 
+    ${daumenBlock()}
+
     ${eigentuemerBlock()}
 
     ${tiefenanalyseBlock()}
@@ -3694,6 +3704,7 @@ function render(sig, piv, pa, regime){
   zeigeKatalysator(t.ticker);
   starteTiefenanalyse(t);
   ladeForensik(t.ticker, t.yahoo_symbol);
+  ladeDaumen(t.yahoo_symbol || t.ticker);
   ladeEigentuemer(t.yahoo_symbol || t.ticker);
   if(sig && sig.__erstellt){
     const dt = new Date(sig.__erstellt);
@@ -3977,6 +3988,104 @@ async function ladeStory(ticker, yahooSymbol, name){
     WERT_FX = null;
     renderInnererWert();
   }
+}
+
+// ─── Drei-Daumen-Regel nach André Stagge (seit 2026-12-28) ────────────────
+// Reine Anzeige: kein Score, kein Filter, kein Push. Quellen: WH SelfInvest
+// (Regelbeschreibung) und Börse Online vom 01.01.2026 (5. HANDELSTAG, nicht
+// 5. Januar; der gilt nur für Kryptowährungen, die rund um die Uhr handeln).
+// --- Drei Daumen: Anfang --- (reine Funktionen, Test tests/test-drei-daumen.js)
+// kurse: [{tag:'JJJJ-MM-TT', kurs}] aufsteigend. laeuft = letzter Tag ist noch
+// nicht geschlossen; er zählt für Daumen 2 und 3, aber nie als 5. Handelstag.
+function dreiDaumen(kurse, laeuft){
+  const k = kurse.filter(x => x.kurs > 0).filter((x, i, a) => i === a.length - 1 || a[i + 1].tag !== x.tag);
+  if(!k.length) return null;
+  const jetzt = k[k.length - 1], jahr = jetzt.tag.slice(0, 4);
+  const vor = k.filter(x => x.tag.slice(0, 4) < jahr), dies = k.filter(x => x.tag.slice(0, 4) === jahr);
+  // Ohne Kurs aus dem Dezember davor (Börsengang) gibt es keinen Jahresschluss.
+  const letzter = vor[vor.length - 1];
+  const schluss = letzter && letzter.tag >= (jahr - 1) + '-12-15' ? letzter : null;
+  const fertig = laeuft ? dies.slice(0, -1) : dies;
+  const daumen = (wert, basis) => wert > basis ? 1 : wert < basis ? -1 : 0;
+  const pct = (wert, basis) => (wert / basis - 1) * 100;
+  const offen = grund => ({daumen: null, grund});
+  const fuenf = !schluss ? offen('kein_jahresschluss') : fertig.length < 5 ? offen('zu_frueh')
+    : {daumen: daumen(fertig[4].kurs, schluss.kurs), pct: pct(fertig[4].kurs, schluss.kurs), tag: fertig[4].tag,
+       alle: fertig.slice(0, 5).every(x => x.kurs > schluss.kurs)};
+  let linie = offen('zu_kurz');
+  if(k.length >= 200){
+    const ma = k.slice(-200).reduce((s, x) => s + x.kurs, 0) / 200;
+    linie = {daumen: daumen(jetzt.kurs, ma), pct: pct(jetzt.kurs, ma), ma};
+  }
+  const jahresstart = !schluss ? offen('kein_jahresschluss')
+    : {daumen: daumen(jetzt.kurs, schluss.kurs), pct: pct(jetzt.kurs, schluss.kurs)};
+  const alle = [fuenf, linie, jahresstart];
+  const hoch = alle.filter(d => d.daumen === 1).length, runter = alle.filter(d => d.daumen === -1).length;
+  const vollstaendig = alle.every(d => d.daumen !== null);
+  const [label, ampel] = !vollstaendig ? ['unvollständig', 'na'] : hoch === 3 ? ['stark positiv', 'gruen']
+    : hoch === 2 ? ['leicht positiv', 'gelb'] : runter === 3 ? ['stark negativ', 'rot']
+    : runter === 2 ? ['leicht negativ', 'gelb'] : ['gemischt', 'gelb'];
+  return {fuenf, linie, jahresstart, hoch, runter, vollstaendig, label, ampel, schluss, stand: jetzt.tag, jahr};
+}
+// --- Drei Daumen: Ende ---
+const DD_GRUND = {
+  kein_jahresschluss: 'Kein Jahresschlusskurs vorhanden, zum Beispiel nach einem Börsengang im laufenden Jahr.',
+  zu_frueh: 'Wird erst nach Börsenschluss am 5. Handelstag des Jahres vergeben.',
+  zu_kurz: 'Weniger als 200 Handelstage Kurshistorie.',
+};
+let DAUMEN_SYMBOL = '';
+const ddHand = d => d.daumen === 1 ? '👍' : d.daumen === -1 ? '👎' : d.daumen === 0 ? '➖' : '⏳';
+const ddTag = tag => tag.split('-').reverse().join('.');
+function daumenBlock(){
+  return `<details class="acc" id="acc-daumen">
+    <summary>👍 Drei-Daumen-Regel <span class="acc-sub">nach André Stagge: 5-Tage-Indikator, 200-Tage-Linie, Jahreslinie</span><span class="acc-pill u-na" id="daumen-pill">…</span><span class="chev">▾</span></summary>
+    <div class="acc-body"><div id="daumenwrap"><div class="pivotcard"><div class="pdetail" style="color:var(--muted)">Lädt Tageskurse …</div></div></div></div>
+  </details>`;
+}
+function renderDaumen(d, waehrung){
+  const kurs = v => `${dzahl(v, 2)}&nbsp;${esc(waehrung || '')}`;
+  const abstand = (x, bezug) => `${x.pct > 0 ? '+' : ''}${dzahl(x.pct).replace('-', '−')}&nbsp;% ${bezug}`;
+  const teil = (x, titel, text) => `<div class="dd-teil"><div class="dd-hand">${ddHand(x)}</div><b>${titel}</b><em>${x.daumen === null ? DD_GRUND[x.grund] : text(x)}</em></div>`;
+  const satz = d.vollstaendig
+    ? `<b>${d.hoch} von 3 Daumen hoch: ${d.label}.</b>`
+    : `<b>Noch unvollständig:</b> ${d.hoch} hoch, ${d.runter} runter, der Rest ist offen.`;
+  return `<div class="pivotcard">
+    <div class="eig-satz">${satz}</div>
+    <div class="dd-teile">
+      ${teil(d.fuenf, '1. Fünf-Tage-Indikator', x => `Schluss am 5. Handelstag (${ddTag(x.tag)}): ${abstand(x, 'zum Jahresschluss')}. Gilt fest für ${d.jahr}.${x.alle ? ' Alle fünf Tage lagen darüber, das gilt als stärkeres Zeichen.' : ''}`)}
+      ${teil(d.linie, '2. 200-Tage-Linie', x => `Kurs ${abstand(x, 'zur Linie')} bei ${kurs(x.ma)}.`)}
+      ${teil(d.jahresstart, '3. Jahreslinie', x => `Kurs ${abstand(x, 'seit Jahresschluss')} (${kurs(d.schluss.kurs)} am ${ddTag(d.schluss.tag)}).`)}
+    </div>
+    <div class="fcard-gew" style="margin-top:12px">Tageskurse von Yahoo Finance bis ${ddTag(d.stand)}, ohne Dividenden. Stagge prüft die Daumen einmal im Monat. Die Wirkung ist hier nicht getestet: reine Anzeige, nicht Teil des Scores und keine Kauf- oder Verkaufsempfehlung.</div>
+  </div>`;
+}
+async function ladeDaumen(symbol){
+  DAUMEN_SYMBOL = symbol;
+  const target = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=2y`;
+  let d = null, waehrung = '';
+  for(const url of [target, MTS_PROXY + '?url=' + encodeURIComponent(target)]){
+    try{
+      const r = await fetch(url, {signal: AbortSignal.timeout(12000)});
+      if(!r.ok) continue;
+      const res = (await r.json()).chart.result[0], meta = res.meta, zeiten = res.timestamp;
+      const schluss = res.indicators.quote[0].close;
+      const kurse = zeiten.map((z, i) => ({tag: new Date((z + (meta.gmtoffset || 0)) * 1000).toISOString().slice(0, 10), kurs: schluss[i]}));
+      const sitzung = meta.currentTradingPeriod && meta.currentTradingPeriod.regular;
+      const laeuft = !!sitzung && zeiten[zeiten.length - 1] >= sitzung.start && Date.now() / 1000 < sitzung.end;
+      d = dreiDaumen(kurse, laeuft); waehrung = meta.currency;
+      if(d) break;
+    }catch(e){ /* naechste URL versuchen */ }
+  }
+  if(DAUMEN_SYMBOL !== symbol) return;
+  const wrap = document.getElementById('daumenwrap'), pill = document.getElementById('daumen-pill');
+  if(!d){
+    wrap.innerHTML = '<div class="pivotcard"><div class="pdetail" style="color:var(--muted)">Tageskurse gerade nicht abrufbar.</div></div>';
+    pill.textContent = 'nicht abrufbar';
+    return;
+  }
+  wrap.innerHTML = renderDaumen(d, waehrung);
+  pill.className = 'acc-pill u-' + d.ampel;
+  pill.textContent = [d.fuenf, d.linie, d.jahresstart].map(ddHand).join('') + ' ' + d.label;
 }
 
 // ─── Eigentuemerstruktur (seit 2026-12-26) ───────────────────────────────
