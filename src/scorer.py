@@ -36,6 +36,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 import canslim
+import drei_daumen
 import schaetzungen
 import feld_abdeckung
 import institutional_13f
@@ -2936,6 +2937,8 @@ def score_alle(limit=None):
             "extended_pct": extended,
             "minervini_5080": gap80_info,
             "klimax_warnung": klimax_warnung,
+            # Drei-Daumen-Regel (seit 2026-12-28): Anzeige und Listenfilter, kein Score
+            "drei_daumen": drei_daumen.aus_chart(symbol, markt, chart),
             "short_kandidat": short_kandidat,
             "rs_gewichtet": round(rs_gew, 3) if rs_gew is not None else None,
             # unGErundeter RS-Faktorwert fuer den Pool-Rang-Post-Pass

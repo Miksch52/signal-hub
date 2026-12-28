@@ -3994,6 +3994,8 @@ async function ladeStory(ticker, yahooSymbol, name){
 // Reine Anzeige: kein Score, kein Filter, kein Push. Quellen: WH SelfInvest
 // (Regelbeschreibung) und Börse Online vom 01.01.2026 (5. HANDELSTAG, nicht
 // 5. Januar; der gilt nur für Kryptowährungen, die rund um die Uhr handeln).
+// Doppelt mit src/drei_daumen.py (Scan, Filter im Signal-Hub), Parität in
+// tests/test_regel_paritaet.py.
 // --- Drei Daumen: Anfang --- (reine Funktionen, Test tests/test-drei-daumen.js)
 // kurse: [{tag:'JJJJ-MM-TT', kurs}] aufsteigend. laeuft = letzter Tag ist noch
 // nicht geschlossen; er zählt für Daumen 2 und 3, aber nie als 5. Handelstag.

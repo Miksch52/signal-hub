@@ -308,6 +308,8 @@ def log_felder(signals, pivot, top_setups=None):
             "canslim_erfuellt": cs.get("erfuellt"), "canslim_bekannt": cs.get("bekannt"),
             # Messfeld seit 2026-12-27 (schaetzungen.py), ohne Einfluss auf Rang und Pflicht
             "gewinn_trend": (s.get("gewinn_trend") or {}).get("richtung"),
+            # Messfeld seit 2026-12-28 (drei_daumen.py), None solange ein Daumen offen ist
+            "drei_daumen": (lambda d: d["hoch"] if None not in d["hand"] else None)(s.get("drei_daumen") or {"hand": [None]}),
             "abstand_pct": abstand_zum_pivot(pv), "stop_pct": pv.get("stop_pct"),
             "marktampel": (s.get("marktampel") or {}).get("ampel"),
             "konfluenz": len((s.get("quellen") or {}).get("unabhaengig") or []),
