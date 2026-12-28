@@ -164,6 +164,9 @@
   .klimaxb{font-size:10px;padding:2px 7px;border-radius:6px;background:rgba(231,76,60,.28);color:var(--clr-strongred);border:1px solid rgba(231,76,60,.6);font-weight:700}
   .shortb{font-size:10px;padding:2px 7px;border-radius:6px;background:rgba(155,89,182,.18);color:var(--clr-purple2);border:1px solid rgba(155,89,182,.4)}
   .gtb{font-size:10px;padding:2px 7px;border-radius:6px;font-weight:700;white-space:nowrap}
+  .ddb{font-size:10px;padding:2px 7px;border-radius:6px;font-weight:700;white-space:nowrap;border:1px solid var(--border,rgba(128,128,128,.4))}
+  .ddb-gruen{background:rgba(47,176,141,.15);color:var(--clr-mint);border-color:rgba(47,176,141,.4)}
+  .ddb-rot{background:rgba(231,76,60,.18);color:var(--clr-salmon);border-color:rgba(231,76,60,.45)}
   .gtb-auf{background:rgba(47,176,141,.15);color:var(--clr-mint);border:1px solid rgba(47,176,141,.4)}
   .gtb-ab{background:rgba(231,76,60,.18);color:var(--clr-salmon);border:1px solid rgba(231,76,60,.45)}
   .canslim{font-size:10px;padding:2px 7px;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,.4));font-weight:700;white-space:nowrap}
@@ -420,6 +423,8 @@
       <label class="slabel"><input type="checkbox" id="hidedepot"> 📌 ohne Depot</label>
       <label class="slabel" title="Nur Ticker, die von mindestens zwei unabhängigen Engines bestätigt werden (TraderFox/Mail, Finviz, Markets 360, Trend-Screener)"><input type="checkbox" id="multisrc"> 🔗 Multi-Quellen bestätigt</label>
       <label class="slabel" title="Nur Ticker mit vollständigem Code 33 (Mark Minervini/TraderFox-Schwellen): EPS-Wachstum Quartal >40% ggü. Vorjahr UND Umsatzwachstum >7% UND Nettogewinnmarge um >2 Prozentpunkte verbessert – alle drei Kriterien gleichzeitig erfüllt. Serverseitig aus Yahoo-Quartalsdaten berechnet (7-Tage-Cache, nur Treffer ab Beobachten-Schwelle)."><input type="checkbox" id="code33only"> 🥇 nur Code 33</label>
+      <label class="slabel" title="Drei-Daumen-Regel nach André Stagge: Schluss am 5. Handelstag über Jahresschluss, Kurs über 200-Tage-Linie, Kurs über Jahresschluss. In den ersten fünf Handelstagen eines Jahres ist der erste Daumen noch offen, dann sind höchstens zwei hoch.">👍 Drei Daumen
+        <select id="daumenwahl"><option value="" selected>egal</option><option value="hoch2">mindestens 2 hoch</option><option value="hoch3">alle 3 hoch</option><option value="runter2">mindestens 2 runter</option></select></label>
       <label class="slabel" title="Nur Ticker, die bereits auf deiner Coach-Fokusliste stehen"><input type="checkbox" id="onlyfocus"> ⭐ nur Fokusliste</label>
      </div>
     </div>
@@ -515,7 +520,7 @@ let CURRENT_LIST=[], RENDER_LIMIT=PAGE_SIZE;
 // (scorer.py::f_sektor_staerke) und zaehlt mit Gewicht 8 in den Score.
 // Bewusst NICHT mit drin: onlyNew/hideDepot/multiSrc (das ist Depot-/Frische-Filterung,
 // nicht Teil der Chart-/Volumen-Fragestellung) - siehe Wiki-Absatz "Standard-Ansicht".
-let state={markt:"alle",minscore:0,sort:"chance",suche:"",typen:new Set(),hideEarnings:true,onlyNew:false,hideDepot:false,ansicht:"gut",faktoren:new Set(["stage2_trend"]),multiSrc:false,hideExtended:true,hideGap80:true,shortOn:false,hideMegaphone:false,cheatInclude:false,onlyFocus:false,code33Only:false};
+let state={markt:"alle",minscore:0,sort:"chance",suche:"",typen:new Set(),hideEarnings:true,onlyNew:false,hideDepot:false,ansicht:"gut",faktoren:new Set(["stage2_trend"]),multiSrc:false,hideExtended:true,hideGap80:true,shortOn:false,hideMegaphone:false,cheatInclude:false,onlyFocus:false,code33Only:false,daumen:""};
 // Anzeige-Label + Icon fuer die Quellen-Typen (rohe quelle_typ-Strings -> lesbar).
 const QUELLE_LABEL={markets360:"📊 Markets 360",trendscreener:"🧭 Trend-Screener"};
 function quelleLabel(typ){
@@ -1111,6 +1116,7 @@ function filterZusammenfassungSignalHub(){
   if(state.hideDepot) teile.push("Depot ausgeblendet");
   if(state.multiSrc) teile.push("nur mehrfach bestätigt");
   if(state.code33Only) teile.push("⚡ Code 33");
+  if(state.daumen) teile.push("Drei Daumen: "+DAUMEN_FILTER[state.daumen].text);
   if(state.onlyFocus) teile.push("nur Fokusliste");
   if(state.faktoren.size) teile.push("Faktoren grün: "+[...state.faktoren].join(", "));
   teile.push("Sortierung: "+(document.getElementById('sortby').selectedOptions[0]?.textContent.replace('Sortierung: ','')||state.sort));
@@ -1162,7 +1168,7 @@ function updateFilterCount(treffer){
   if(state.markt!=="alle")n++; if(state.minscore>0)n++; if(state.suche)n++;
   if(state.typen.size)n++; if(state.faktoren.size)n++;
   if(state.hideEarnings)n++; if(state.onlyNew)n++; if(state.hideDepot)n++; if(state.hideExtended)n++; if(state.hideGap80)n++;
-  if(state.ansicht!=='alle')n++; if(state.multiSrc)n++; if(state.hideMegaphone)n++; if(state.cheatInclude)n++; if(state.onlyFocus)n++; if(state.code33Only)n++;
+  if(state.ansicht!=='alle')n++; if(state.multiSrc)n++; if(state.hideMegaphone)n++; if(state.cheatInclude)n++; if(state.onlyFocus)n++; if(state.code33Only)n++; if(state.daumen)n++;
   // Treffer-Zahl IMMER sichtbar (auch bei 0 aktiven Filtern), damit man sie beim
   // Zu-/Abwaehlen einzelner Filter direkt neben der Ueberschrift mitverfolgen kann,
   // ohne den Filterbereich aufklappen oder zur Kopfzeile hochscrollen zu muessen.
@@ -1182,6 +1188,7 @@ function render(){
   if(state.hideDepot) list=list.filter(t=>!t.im_depot);
   if(state.multiSrc) list=list.filter(t=>(t.quellen.unabhaengig||[]).length>=2);
   if(state.code33Only) list=list.filter(t=>t.code33&&t.code33.ampel==='gruen');
+  if(state.daumen) list=list.filter(t=>t.drei_daumen&&DAUMEN_FILTER[state.daumen].passt(t.drei_daumen));
   if(state.onlyFocus) list=list.filter(t=>aufFokusliste(t.ticker));
   if(state.ansicht==='gut') list=list.filter(istPivotSetup);
   if(state.ansicht==='pflicht') list=list.filter(t=>PFLICHT.has(t.ticker));
@@ -1403,6 +1410,19 @@ function canslimBadge(t){
   const kl=c.erfuellt>=5?'canslim gut':c.erfuellt>=3?'canslim':'canslim schwach';
   return `<span class="${kl}" title="CAN SLIM (O'Neil) – nur Anzeige, zählt nicht im Score\n${esc(zeilen)}">CAN SLIM ${c.erfuellt}/${c.bekannt}<small>${esc(c.kurz)}</small></span>`;
 }
+// Drei-Daumen-Regel nach André Stagge (seit 2026-12-28, src/drei_daumen.py): Anzeige
+// und Listenfilter, kein Score. Offene Daumen (⏳) zaehlen beim Filtern nicht mit.
+const DAUMEN_FILTER={hoch2:{text:'mindestens 2 hoch',passt:d=>d.hoch>=2},hoch3:{text:'alle 3 hoch',passt:d=>d.hoch===3},
+  runter2:{text:'mindestens 2 runter',passt:d=>d.runter>=2}};
+function daumenBadge(t){
+  const d=t.drei_daumen; if(!d||!d.hand) return '';
+  const hand=h=>h===1?'👍':h===-1?'👎':h===0?'➖':'⏳';
+  const wert=p=>p==null?'noch offen':(p>0?'+':p<0?'−':'')+Math.abs(p).toFixed(1).replace('.',',')+' %';
+  const zeilen=['Schluss am 5. Handelstag gegen Jahresschluss','Kurs gegen 200-Tage-Linie','Kurs gegen Jahresschluss']
+    .map((n,i)=>`${hand(d.hand[i])} ${n}: ${wert(d.pct[i])}`).join('\n');
+  const kl=d.hoch===3?' ddb-gruen':d.runter===3?' ddb-rot':'';
+  return `<span class="ddb${kl}" title="Drei-Daumen-Regel (André Stagge): ${esc(d.label)} – nur Anzeige, zählt nicht im Score\n${zeilen}">${d.hand.map(hand).join('')}</span>`;
+}
 // Gewinnschaetzungen der Analysten (seit 2026-12-27, src/schaetzungen.py): reine
 // Anzeige. "Stabil" bekommt kein Badge, sonst traegt fast jede Karte eins.
 function gewinnTrendBadge(t){
@@ -1588,7 +1608,7 @@ function karte(t,rang){
       <div class="chartslot">⏳ Chart wird geladen …</div>
     </details>
     <div class="srcrow">${hebelBadge(t)}<span>📚 ${t.quellen.ausgaben} Ausgaben</span>${typen}
-      ${konsensBadge}${code33Badge(t)}${canslimBadge(t)}${gewinnTrendBadge(t)}${maBadge}
+      ${konsensBadge}${code33Badge(t)}${canslimBadge(t)}${gewinnTrendBadge(t)}${daumenBadge(t)}${maBadge}
       ${pflichtBadge(t)}${crvBadge(t)}${pivotBadge(t)}${paBadge(t)}${sparkline(t.ticker)}
       ${t.neu?'<span class="badge-neu">⭐ NEU</span>':''}
       ${(t.faktoren.smart_money&&t.faktoren.smart_money.ampel==='gruen')?`<span class="badge-sm" title="${t.faktoren.smart_money.detail}">💰 Akkumulation</span>`:''}
@@ -1800,6 +1820,7 @@ function initControls(){
   document.getElementById('hidedepot').onchange=e=>{state.hideDepot=e.target.checked;render();};
   document.getElementById('multisrc').onchange=e=>{state.multiSrc=e.target.checked;render();};
   document.getElementById('code33only').onchange=e=>{state.code33Only=e.target.checked;render();};
+  document.getElementById('daumenwahl').onchange=e=>{state.daumen=e.target.value;render();};
   document.getElementById('onlyfocus').onchange=e=>{state.onlyFocus=e.target.checked;render();};
   const tc=document.getElementById('typchips');
   // Standard: alle Quellen-Typen aktiv (state.typen voll besetzt) - das filtert

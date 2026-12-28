@@ -888,7 +888,7 @@ def evaluate():
             "fenster_edge": {h: round(ed * 100, 2) for h, _, ed in erreicht if ed is not None},
             "markt": e.get("markt"),
             **{k: e.get(k) for k in ("pflicht_ok", "top10_rang", "rang_unter_bestanden", "top10_bestanden_n", "erstsignal",
-                    "top10_erstaufnahme", "marktampel", "score", "rs_rating", "kursquelle", "gewinn_trend")},
+                    "top10_erstaufnahme", "marktampel", "score", "rs_rating", "kursquelle", "gewinn_trend", "drei_daumen")},
         })
 
         # Archiv fortschreiben. Der Eintrag wird bei jedem Lauf ueberschrieben,
@@ -915,7 +915,7 @@ def evaluate():
             # ueber mehr als 120 Tage moeglich sind
             "markt": e.get("markt"),
             **{k: e.get(k) for k in ("pflicht_ok", "top10_rang", "rang_unter_bestanden", "top10_bestanden_n", "erstsignal",
-                    "top10_erstaufnahme", "marktampel", "score", "rs_rating", "kursquelle", "gewinn_trend")},
+                    "top10_erstaufnahme", "marktampel", "score", "rs_rating", "kursquelle", "gewinn_trend", "drei_daumen")},
         }
 
     episoden_archiv = set(erster_schluessel)
