@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+import urllib.error
 from datetime import date
 
 import pytest
@@ -64,6 +65,32 @@ def test_leere_antwort_und_mail_ausfall_loeschen_nichts(tmp_path):
     INDEX2 = json.loads(json.dumps(INDEX))
     INDEX2["ausgaben"]["a.pdf"]["werte"][0]["these"] = "Neu."
     assert TW.lauf(INDEX2, p, antwort(), None, HEUTE) == (1, 1)
+
+
+def http_fehler(code):
+    def frage(text):
+        raise urllib.error.HTTPError("https://x", code, "geheimer Text", {}, None)
+    return frage
+
+
+def test_ueberlastung_sichert_mails_und_fragt_spaeter_erneut(tmp_path, capsys):
+    p = str(tmp_path / "themen.json")
+    mail = [{"fund_art": "mail_betreff", "name": "Alpha AG", "quelle_typ": "mail:jahreshoch", "datum": "2026-12-24"}]
+    TW.lauf(INDEX, p, antwort(thema()), heute=HEUTE)
+    neu = json.loads(json.dumps(INDEX))
+    neu["ausgaben"]["a.pdf"]["werte"][0]["these"] = "Neu."
+    assert TW.lauf(neu, p, http_fehler(503), mail, HEUTE) == (1, 1)
+    assert "HTTP 503" in capsys.readouterr().out
+    TW.lauf(neu, p, antwort(thema(titel="Stromnetze")), heute=HEUTE)
+    woche = json.load(open(p, encoding="utf-8"))["wochen"]["2026-KW52"]
+    assert [t["titel"] for t in woche["themen"]] == ["Stromnetze"]
+
+
+def test_echter_fehler_bleibt_rot(tmp_path):
+    p = tmp_path / "themen.json"
+    with pytest.raises(urllib.error.HTTPError) as e:
+        TW.lauf(INDEX, str(p), http_fehler(403), [], HEUTE)
+    assert not p.exists() and TW.fehlertext(e.value) == "HTTP 403"
 
 
 def test_kaputter_stand_bricht_ab(tmp_path):

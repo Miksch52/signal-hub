@@ -20,6 +20,7 @@ import hashlib
 import json
 import os
 import sys
+import urllib.error
 from datetime import date, datetime, timedelta
 
 import magazin_ki as KI
@@ -127,6 +128,13 @@ def lade(pfad):
     return stand
 
 
+def fehlertext(e):
+    """Typ, bei HTTP auch Code und Kontingent-Namen - nie die Antwort: das Log ist öffentlich."""
+    if isinstance(e, urllib.error.HTTPError):
+        return f"HTTP {e.code} {KI.kontingent(e)}".rstrip()
+    return type(e).__name__
+
+
 def lauf(index, pfad, frage, signale=None, heute=None):
     """signale=None: Mails nicht abgerufen, der alte Mail-Stand bleibt."""
     heute = heute or date.today()
@@ -136,7 +144,15 @@ def lauf(index, pfad, frage, signale=None, heute=None):
     basis = hashlib.sha256(zeilen.encode()).hexdigest()[:16]
     if len(liste) >= MIN_WERTE and (wochen.get(kw) or {}).get("basis") != basis:
         bekannt = sorted({t["titel"] for w in wochen.values() for t in w["themen"]})
-        roh, _ = frage("BEKANNTE TITEL:\n" + "\n".join(bekannt) + "\n\nTHESEN:\n" + zeilen)
+        try:
+            roh, _ = frage("BEKANNTE TITEL:\n" + "\n".join(bekannt) + "\n\nTHESEN:\n" + zeilen)
+        except Exception as e:
+            if not KI.voruebergehend(e):
+                raise
+            # Google bleibt überlastet: alte Themen behalten, Mails trotzdem
+            # sichern. "basis" bleibt alt, der nächste Lauf fragt also erneut.
+            print(f"::warning::Gemini überlastet ({fehlertext(e)}) - Themen folgen im nächsten Lauf.")
+            roh = None
         themen = pruefe(roh, liste)
         if themen:                # eine leere Antwort ersetzt keinen guten Stand
             wochen[kw] = {"basis": basis, "stand": heute.isoformat(), "themen": themen}
@@ -181,8 +197,8 @@ def main():
     try:
         themen, mails = lauf(index, args.themen, frage, signale)
     except Exception as e:
-        # Nur der Typ: das Log ist öffentlich. Der alte Stand bleibt unberührt.
-        sys.exit(f"Themen nicht erstellt ({type(e).__name__}).")
+        # Der alte Stand bleibt unberührt.
+        sys.exit(f"Themen nicht erstellt ({fehlertext(e)}).")
     print(f"{themen} Themen, {mails} Mail-Treffer.")
 
 
