@@ -6,9 +6,9 @@
 <title>📰 Wochenendausgabe</title>
 <style>
   /* ===================================================================
-     Design "Tagesordnung" wie setup-detail.html (helle Papier-Basis,
-     Teal als einziger Akzent) - diese Seite ist deren Geschwisterseite
-     im Signal-Hub und darf kein eigenes Design aufmachen.
+     Farben "Tagesordnung" wie setup-detail.html (helle Papier-Basis, Teal
+     als einziger Akzent). Seit 2026-12-29 Zeitungslayout (Nutzerwunsch):
+     Linien statt Karten, Serifen-Rubriken, Spaltensatz - siehe "Zeitungssatz".
      Dunkelmodus nach dem Muster von backtest-report.html:
      prefers-color-scheme + data-theme-Ueberschreibung, damit ein spaeter
      gesetztes Theme-Attribut greift. Alle Farben nur ueber Variablen -
@@ -309,6 +309,76 @@
   }
   @media (min-width:640px){ .sektoren{grid-template-columns:1fr 1fr} }
   #leer b{color:var(--txt);display:block;margin-bottom:6px}
+
+  /* ---- Zeitungssatz (seit 2026-12-29): ueberschreibt die Kartenoptik. Rubriken
+     trennt eine Linie, kurze Rubriken stehen ab Tablet nebeneinander (.spalten). */
+  main{max-width:1160px}
+  .karte{background:none;border:0;border-top:2px solid var(--txt);border-radius:0;box-shadow:none;padding:9px 0 20px;margin-bottom:8px}
+  .eyebrow{font-family:Georgia,"Times New Roman",serif;font-size:20px;line-height:1.2;letter-spacing:0;text-transform:none;color:var(--txt);margin-bottom:10px}
+  .zeitung{padding-top:6px}
+  .zeitung .dachzeile{display:flex;justify-content:space-between;gap:12px;padding-bottom:7px;border-bottom:1px solid var(--line);
+                      letter-spacing:0;text-transform:none;font-weight:400;font-size:12.5px;color:var(--muted);text-align:left}
+  .zeitung .titel{font-size:clamp(25px,8.9vw,104px);letter-spacing:-.025em;margin:10px 0 8px;line-height:1}
+  .deckblatt .zeitung,.buchkopf{border-bottom:4px double var(--txt)}
+  .leiste{border-color:var(--txt)}
+  .titelseite{display:grid;grid-template-columns:1fr;gap:0 30px}
+  .titelseite .karte:first-child{border-top:0}
+  .aufmacher{font-size:clamp(27px,4.4vw,46px);line-height:1.08;letter-spacing:-.015em;margin:0 0 12px;text-wrap:balance}
+  .titelseite .aufmacher-karte{padding-bottom:12px}
+  .titelseite .aufmacher-karte .eyebrow{font-size:14px;font-weight:400;font-style:italic;color:var(--muted);margin-bottom:4px}
+  .leitartikel h2{font-size:clamp(21px,2.6vw,28px)}
+  .leitartikel p{font-size:16px;hyphens:auto}
+  .leitartikel p::first-letter{float:left;font-size:3.35em;line-height:.8;font-weight:700;padding:5px 7px 0 0}
+  .fokus,.warnbox,.stopbox,.hinweis.warn{border-radius:0}
+  .fokus,.warnbox,.stopbox{border-left:0;border-top:1px solid currentColor;border-bottom:1px solid currentColor}
+  .fokus{border-color:var(--primary)} .warnbox{border-color:var(--warn)} .stopbox{border-color:var(--bad)}
+  .anreisser small{letter-spacing:0;text-transform:none;font-size:12px;font-weight:400;font-style:italic;color:var(--muted)}
+  .anreisser li{font-family:Georgia,"Times New Roman",serif;font-size:16px;line-height:1.3;padding:8px 0}
+  .anreisser small{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  .spalten{display:grid;grid-template-columns:minmax(0,1fr);gap:0 36px;align-items:start}
+  .bilanz{gap:0} .bilanz .idx{border:0;border-radius:0;border-top:1px solid var(--line);padding:10px 0}
+  .bilanz .idx:first-child{border-top:0}
+  .bilanz .gross{font-family:Georgia,"Times New Roman",serif;font-size:32px}
+  .wetter div{border:0;border-radius:0;border-left:1px solid var(--line)} .wetter div:first-child{border-left:0}
+  .kandidaten{gap:0 36px} .kandidaten>.karte{border-top:1px solid var(--line)}
+  .heiss{border:0;border-top:2px solid var(--txt);background:none} .heiss .eyebrow{color:var(--txt)}
+  .privat{border:0;border-top:2px solid var(--primary)}
+  .meldungen a{font-family:Georgia,"Times New Roman",serif;font-size:15.5px}
+  .meldungen small{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  .buchkopf{margin:26px 0 0;padding-bottom:8px} .buchkopf+*,.buchkopf+.spalten>.karte{border-top:0}
+  .buchkopf b{font-size:clamp(28px,5vw,44px);letter-spacing:-.015em}
+  .buchkopf small,.toc .buch b small{letter-spacing:0;text-transform:none;font-size:13px;font-weight:400;font-style:italic;color:var(--muted)}
+  @media (min-width:640px){
+    .bilanz .idx{border-top:0;border-left:1px solid var(--line);padding:0 18px} .bilanz .idx:first-child{border-left:0;padding-left:0}
+    .bilanz .idx:last-child{padding-right:0}
+  }
+  @media (min-width:860px){
+    .titelseite{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+    .titelseite .seite{border-left:1px solid var(--line);padding-left:30px}
+    .toc{grid-template-columns:3fr 2fr;gap:36px} .toc ol{columns:3;column-gap:22px} .toc [data-buch="zwei"] ol{columns:2}
+    .toc li{break-inside:avoid;border-top:0;border-bottom:1px solid var(--line2)}
+    .leitartikel p{columns:2;column-gap:28px;column-rule:1px solid var(--line)}
+    .spalten{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .spalten>.karte:only-child{grid-column:1/-1}
+  }
+  /* TraderFox-Scan (seit 2026-12-29, privat): Aufbau wie Top 10 */
+  #traderfox h3{font-family:Georgia,"Times New Roman",serif;font-size:16.5px;letter-spacing:0;text-transform:none;color:var(--txt);margin:18px 0 2px}
+  @media (max-width:520px){ #traderfox .t10 th{letter-spacing:0;text-transform:none;padding:6px 3px} #traderfox .t10 td{padding:8px 3px} }
+  #traderfox details summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--primary);font-weight:600;font-size:14px}
+  @media print{
+    main{max-width:none;padding:0}
+    .zeitung{padding:0 6px 8px} .deckblatt .zeitung .titel{font-size:56px;margin:5px 0 4px}
+    .titelseite{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:0 20px}
+    .titelseite .seite{border-left:1px solid var(--line);padding-left:18px}
+    .deckblatt .titelseite .karte{padding:6px 0 9px;margin-bottom:0}
+    .titelseite .aufmacher{font-size:26px} .titelseite .karte .hinweis,.titelseite .fremd{font-size:9.5px} .titelseite .leitartikel h2{font-size:19px}
+    .titelseite .leitartikel p{font-size:12px;line-height:1.4;columns:2;column-gap:16px}
+    .titelseite .anreisser li{font-size:12.5px}
+    .deckblatt nav.karte{padding:6px 0 0} .toc{grid-template-columns:3fr 2fr;gap:20px} .toc a{font-size:11.5px;padding:3px 0}
+    .toc [data-buch="eins"] ol{columns:3} .toc [data-buch="zwei"] ol{columns:2}
+    .spalten{display:block} .spalten.kurz{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px}
+    #traderfox,#traderfox details{break-inside:auto} #traderfox tr{break-inside:avoid}
+  }
 </style>
 </head>
 <body>
@@ -555,14 +625,14 @@ function kopfHtml(d){
   // Wochenänderung der Indizes steht seit 2026-12-21 in der Ticker-Leiste (leisteHtml), nicht mehr hier
   const tag = (d.wochenbilanz || [])[0]?.datum || d.erstellt;
   const kw = String(d.kw || '').split('-KW');
-  return '<div class="deckblatt"><div class="zeitung"><div class="dachzeile">Maick Trading System</div>' +
+  return `<div class="deckblatt"><div class="zeitung"><div class="dachzeile"><span>Maick Trading System</span><span>${kw.length === 2 ? `Nr. ${esc(kw[1])}/${esc(kw[0])}` : ''}</span></div>` +
     '<div class="titel">Wochenendausgabe</div>' +
     `<div class="datum">${kw.length === 2 ? `KW ${esc(kw[1])} · ` : ''}Schlusskurse vom ${datumLang(tag)}</div>${leisteHtml(d)}</div>` +
-    `<section class="karte"><div class="eyebrow">Aufmacher</div><div class="aufmacher">${esc(aufmacher)}</div>` +
+    `<div class="titelseite"><div class="haupt"><section class="karte aufmacher-karte"><div class="eyebrow">Aufmacher</div><div class="aufmacher">${esc(aufmacher)}</div>` +
     (pause.length && n ? `<div class="unterzeile">${n} Kandidat${n === 1 ? '' : 'en'} stehen trotzdem auf der Liste, zur Beobachtung.</div>` : '') +
     (d.berichtigung ? `<div class="warnbox"><b>Berichtigte Ausgabe:</b> ${esc(d.berichtigung)}</div>` : '') +
     ((d.termine || {}).wochenfokus ? `<div class="fokus"><b>Wochenfokus:</b> ${esc(d.termine.wochenfokus)}</div>` : '') +
-    '</section>' + anreisserHtml(d) + inhaltHtml(d) + '</div>';
+    '</section>' + leitartikelHtml(d) + '</div><div class="seite">' + anreisserHtml(d) + '</div></div>' + inhaltHtml(d) + '</div>';
 }
 
 // Ticker-Leiste: Wochenbilanz-Indizes plus tickerleiste (Kursspeicher leiste.json.gz), Woche gegen Vorwoche
@@ -592,7 +662,7 @@ function leitartikelHtml(d){
     String(q.link || '').startsWith('#')
       ? `<a href="${esc(q.link)}" title="${esc(q.titel)}">${++n}</a>`
       : `<a href="${esc(q.link)}" target="_blank" rel="noopener noreferrer" title="${esc(q.titel)}">${++n}</a>`).join('') + '</sup>').join(' ');
-  return `<section class="karte leitartikel" id="leitartikel"><div class="eyebrow">✍️ Leitartikel</div><h2>${esc(l.titel)}</h2>` +
+  return `<section class="karte leitartikel" id="leitartikel"><div class="eyebrow">Leitartikel</div><h2>${esc(l.titel)}</h2>` +
     `<p>${saetze}</p><div class="fremd">KI-Text (${esc(l.modell || 'Gemini')}), geschrieben aus den Zahlen und Schlagzeilen dieser Ausgabe. ` +
     'Die Ziffern führen zur Schlagzeile, auf die sich der Satz stützt. Einordnung, keine Anlageberatung; maßgeblich bleiben Marktampel und eigene Regeln.</div></section>';
 }
@@ -628,7 +698,7 @@ function top10Html(d){
       `<td class="r">${zahl(x.score_ohne_ampel ?? x.score, 0)}</td><td>${esc(x.pivot_status || '')}<div class="nm10">${ab} Pivot</div></td>` +
       `<td class="r">${zahl(x.stop_pct, 1)} %${typeof x.stop_ab_einstieg_pct === 'number' ? `<div class="nm10">ab Einstieg ${zahl(x.stop_ab_einstieg_pct, 1)} %</div>` : ''}</td><td class="r">${x.crv != null ? zahl(x.crv, 1) : '–'}</td></tr>`;
   }).join('');
-  return `<section class="karte" id="top10"><div class="eyebrow">📋 Top 10 nach Minervini</div>` +
+  return `<section class="karte" id="top10"><div class="eyebrow">Top 10 nach Minervini</div>` +
     `<div class="hinweis">${esc(t.bestanden)} von ${esc(t.geprueft)} Pivot-Werten erfüllen alle Pflichtpunkte: Trend-Template ${esc(r.trend_template)}/8, ` +
     `RS ≥ ${esc(r.rs_min)}, höchstens ${zahl(r.max_unter_pivot_pct, 0)} % unter bzw. ${zahl(r.max_ueber_pivot_pct, 0)} % über dem Pivot, Stop ≤ ${zahl(r.max_stop_pct, 0)} %. ` +
     `Reihenfolge nach ${t.liste.some(x => x.score_ohne_ampel != null) ? 'Signal-Hub-Score ohne Marktampel-Abzug' : 'Signal-Hub-Score'}. Rangliste, keine Kaufempfehlung – bei Kaufpause gilt die Marktampel.</div>` +
@@ -822,7 +892,7 @@ function gespraechHtml(d){
   const block = (titel, sub, rows) => rows ? `<div><b class="titel" style="display:block;font-size:11px;text-transform:uppercase;` +
     `letter-spacing:.05em;color:var(--muted2);margin-bottom:2px;font-weight:700">${titel}</b>` +
     `<div class="hinweis" style="margin:0 0 4px">${sub}</div><table class="gespraech">${rows}</table></div>` : '';
-  return '<section class="karte heiss" id="gespraech"><div class="eyebrow">🔥 Im Gespräch</div>' + narr +
+  return '<section class="karte heiss" id="gespraech"><div class="eyebrow">Im Gespräch</div>' + narr +
     '<div class="gespraech-bloecke">' +
     block('Meistdiskutiert', 'Erwähnungen in Börsen-Foren auf Reddit, letzte 24 Stunden', disk) +
     block('Meistgelesen', 'Am häufigsten aufgerufene Ticker bei Yahoo Finance', ges) + '</div>' +
@@ -883,7 +953,7 @@ function regionHtml(d){
   const th = (d.themen || {}).themen || {};
   const da = REGION_THEMEN.filter(k => (th[k] || []).length);
   if(!da.length) return '';
-  return '<section class="karte" id="region"><div class="eyebrow">⚓ Aus Kiel, Kreis Plön und dem Land</div><div class="sektoren">' +
+  return '<section class="karte" id="region"><div class="eyebrow">Aus Kiel, Kreis Plön und dem Land</div><div class="sektoren">' +
     da.map(k => meldungsBlock(k, th[k])).join('') +
     '</div><div class="fremd">Nur Titel mit Link aus den RSS-Feeds von NDR, shz und Kieler Nachrichten (dort teils nur mit Abo lesbar). ' +
     'Wirtschaft im Norden per Stichwort und Ort ausgewählt, Meldungen können doppelt stehen.</div></section>';
@@ -921,7 +991,7 @@ function zeigeZitate(d, liste){
 function impulseHtml(d){
   const m = (d.impulse || {}).mindset, r = (d.impulse || {}).ruhe;
   const z = zitateDerWoche(d);
-  return (m || z.length ? `<section class="karte impuls" id="mindset"><div class="eyebrow">🧭 Mindset der Woche</div>` +
+  return (m || z.length ? `<section class="karte impuls" id="mindset"><div class="eyebrow">Mindset der Woche</div>` +
       `<div id="zitate">${z.map(zitatHtml).join('')}</div>` +
       (m ? `<p class="gedanke"><b>Dazu ein Gedanke nach ${esc(m.wer)}:</b> ${esc(m.kern)}</p><p><b>Kleiner Schritt diese Woche:</b> ${esc(m.schritt)}</p>${impulsQuelle(m)}` : '') + '</section>' : '') +
     (r ? `<section class="karte impuls" id="ruhe"><div class="eyebrow">${esc(r.symbol)} Ruhe finden · ${esc(r.dauer)}</div>` +
@@ -958,6 +1028,9 @@ function systemHtml(d){
   return h;
 }
 
+// Zwei kurze Rubriken nebeneinander (ab Tablet); fehlt eine, bekommt die andere die volle Breite.
+const spalten = (a, b, kurz) => a || b ? `<div class="spalten${kurz ? ' kurz' : ''}">${a}${b}</div>` : '';
+
 // ─── Laden ─────────────────────────────────────────────────────────────────
 async function ladeDossier(){
   let d = null;
@@ -979,9 +1052,10 @@ async function ladeDossier(){
 
   const buch2 = regionHtml(d) + themenHtml(d) + impulseHtml(d) + wetterHtml(d);
   $('#inhalt').innerHTML = kopfHtml(d) +
-    buchkopfHtml(d, 'eins') + leitartikelHtml(d) + bilanzHtml(d) + marktlageHtml(d) +
+    buchkopfHtml(d, 'eins') + bilanzHtml(d) + spalten(marktlageHtml(d), termineHtml(d), true) +
     '<section class="karte privat" id="privat" hidden></section>' +
-    termineHtml(d) + gespraechHtml(d) + nachrichtenHtml(d) + sektorenHtml(d) + trichterHtml(d) + top10Html(d) +
+    spalten(gespraechHtml(d), nachrichtenHtml(d)) + spalten(sektorenHtml(d), trichterHtml(d)) + top10Html(d) +
+    '<section class="karte privat" id="traderfox" hidden></section>' +
     vergleichHtml(d.vergleich) + kands + datenstandHtml(d) +
     (buch2 ? buchkopfHtml(d, 'zwei') + buch2 : '');
   $('#inhalt').hidden = false;
@@ -1189,6 +1263,55 @@ async function ladeTraderfox(d, G){
     host.innerHTML = pTraderfox(d, r);
   }catch(e){ host.innerHTML = '<h3>TraderFox</h3><div class="hinweis">Themen und Abgleich gerade nicht erreichbar.</div>'; }
 }
+// Seit 2026-12-29: woechentlicher TraderFox-Scan gegen die MTS-Kandidaten (Worker
+// /magazin-ki?scan=1, nur mit Gist-Token). Quelle: Projekt Traderfox-Agent auf dem
+// Mac mini, samstags. Abo-Inhalt: nie in wochen_dossier.json oder ins PDF.
+const TS_GRUPPEN = [['beide', 'Bei TraderFox und im MTS Kandidat'], ['neu', 'Nur bei TraderFox: Das MTS führt sie nicht'],
+  ['bekannt', 'Das MTS kennt sie, führt sie aber nicht als Kandidat']];
+function tsTabelle(liste){
+  return '<div class="tabelle10"><table class="t10"><thead><tr><th>#</th><th>Wert</th><th class="r" title="Relative Stärke laut TraderFox">RS TF</th><th class="r" title="Relative Stärke laut MTS">RS MTS</th><th class="r" title="Abstand zum Jahreshoch">Zum Hoch</th></tr></thead><tbody>' +
+    liste.map(x => `<tr><td class="rang10">${esc(x.rang)}</td><td>${tkKnopf(x.ticker, x.name)}<div class="nm10">${esc(x.name)} · ${esc(x.markt)}</div><div class="chips">` +
+      (x.neu_dabei ? '<span class="chip akzent">neu in der Liste</span>' : '') + (x.pivot ? `<span class="chip">Pivot ${esc(x.pivot)}</span>` : '') +
+      (x.tf_quelle ? '<span class="chip" title="Das MTS kennt den Wert auch aus TraderFox-Magazinen oder -Mails">TF-Quelle</span>' : '') +
+      `</div></td><td class="r">${zahl(x.rs_ibd, 0)}</td><td class="r">${zahl(x.mts_rs, 0)}</td><td class="r">${P_FMT(x.abstand_hoch_pct, 1)} %</td></tr>`).join('') + '</tbody></table></div>';
+}
+function tsVergleich(v){
+  const e = (v || {}).ergebnisse || [], p = g => g && g.n ? `${pz(g.schnitt)}<div class="nm10">Index ${pz(g.index)} · ${esc(g.n)} Werte${g.fehlt ? `, ${esc(g.fehlt)} ohne Kurs` : ''}</div>` : '–';
+  if(!e.length) return `<h3>Wer lag besser?</h3><div class="hinweis">Noch offen. ${esc((v || {}).gezaehlt || 0)} Wochen gezählt; jede Liste wird 78 Tage nach dem Kauftag ausgewertet, die erste Ende März 2027.</div>`;
+  return '<h3>Wer lag besser?</h3><div class="tabelle10"><table class="t10"><thead><tr><th>Liste vom</th><th class="r">TraderFox</th><th class="r">MTS</th><th class="r">Beide</th></tr></thead><tbody>' +
+    e.map(x => `<tr><td>${tfTag(x.tag)}</td><td class="r">${p(x.traderfox)}</td><td class="r">${p(x.mts)}</td><td class="r">${p(x.beide)}</td></tr>`).join('') +
+    '</tbody></table></div><div class="hinweis">Durchschnitt je Wert nach 78 Tagen und 0,30 % Kosten. Zwischenstand, kein Urteil: Die Wochen überlappen sich, belastbar frühestens April 2028.</div>';
+}
+function tsHtml(s, heute){
+  const w = s.woche, kopf = '<div class="eyebrow">TraderFox gegen MTS</div>';
+  const alt = w && (heute - new Date(w.tag + 'T12:00:00')) / 864e5 > 8;
+  const warn = (s.status !== 'ok' ? `<div class="warnbox"><b>Letzter Lauf am ${tfTag(s.versuch)} ohne Ergebnis:</b> ${esc(s.meldung)}</div>` : '') +
+    (alt ? `<div class="warnbox">Diese Liste ist älter als eine Woche.</div>` : '') + (w && w.hinweis ? `<div class="warnbox">${esc(w.hinweis)}.</div>` : '');
+  if(!w) return kopf + warn + '<div class="hinweis">Noch keine Liste gespeichert.</div>';
+  const teile = TS_GRUPPEN.map(([g, titel]) => [g, titel, w.treffer.filter(x => x.gruppe === g)]);
+  const n = g => teile.find(x => x[0] === g)[2].length;
+  return kopf + `<div class="hinweis">Scan „${esc(w.scan)}“ vom ${tfTag(w.tag)}${w.probe ? ' (Probelauf, zählt nicht im Vergleich)' : ''}: ${w.treffer.length} Treffer. ` +
+    `${n('beide')} davon gehören auch zu den ${esc(w.mts_anzahl)} MTS-Kandidaten, ${n('neu')} führt das MTS nicht. RS TF und RS MTS: relative Stärke laut TraderFox (TF) und MTS. Rangfolge von TraderFox, keine Kaufempfehlung.</div>` + warn +
+    teile.filter(x => x[2].length).map(([g, titel, l]) => g === 'bekannt'
+      ? `<details><summary>${titel} (${l.length})</summary>${tsTabelle(l)}</details>` : `<h3>${titel} (${l.length})</h3>${tsTabelle(l)}`).join('') +
+    tsVergleich(s.vergleich) + '<div class="hinweis">Nur mit deiner Anmeldung sichtbar, nie in der öffentlichen Ausgabe oder im PDF.</div>';
+}
+async function ladeTraderfoxScan(G){
+  const host = document.getElementById('traderfox');
+  if(!host) return;
+  try{
+    const a = await fetch('https://mts-cors.miksch267.workers.dev/magazin-ki?scan=1', {headers:{Authorization:'Bearer ' + G.token()}, signal:AbortSignal.timeout(12000)});
+    if(!a.ok) throw new Error(a.status);
+    const r = await a.json();
+    if(!('scan' in r)) throw new Error('alter Worker');
+    if(!r.scan) return;
+    host.innerHTML = tsHtml(r.scan, new Date());
+    const nach = document.querySelector('.toc a[href="#top10"]') || document.querySelector('.toc a[href="#markt"]');
+    if(nach) nach.parentElement.insertAdjacentHTML('afterend', '<li><a href="#traderfox">TraderFox gegen MTS</a></li>');
+  }catch(e){ host.innerHTML = '<div class="eyebrow">TraderFox gegen MTS</div><div class="hinweis">Die Liste ist gerade nicht erreichbar.</div>'; }
+  host.hidden = false;
+  if(location.hash === '#traderfox') host.scrollIntoView();
+}
 async function ladePrivat(d){
   const host = document.getElementById('privat');
   const G = window.MtsGist;
@@ -1196,12 +1319,13 @@ async function ladePrivat(d){
   const kopf = '<div class="eyebrow">🔒 Mein Teil · nur auf diesem Gerät</div>';
   if(!G || !G.token()){
     host.classList.add('ohne-anmeldung');
-    host.innerHTML = kopf + '<div class="hinweis">Positionen, Fokusliste, Quartalszahlen der Watchlist und Minervini-Zitate erscheinen hier, sobald auf diesem Gerät ' +
+    host.innerHTML = kopf + '<div class="hinweis">Positionen, Fokusliste, Quartalszahlen der Watchlist, Minervini-Zitate und der TraderFox-Vergleich erscheinen hier, sobald auf diesem Gerät ' +
       'der Gist-Token hinterlegt ist (einmal im <a href="../privat.html?seite=trainingsplan">Trainingsplan</a> anmelden). ' +
       'Sie stehen nie in der öffentlichen Ausgabe oder im PDF.</div>';
     host.hidden = false;
     return;
   }
+  ladeTraderfoxScan(G);
   host.innerHTML = kopf + '<div class="hinweis">Lädt aus dem Gist …</div>';
   host.hidden = false;
   try{
