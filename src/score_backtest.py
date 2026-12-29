@@ -63,6 +63,7 @@ import pfade
 HORIZONTE = [("4W", 21), ("8W", 50), ("12W", 78)]   # Mindest-KALENDERtage je Kohorte
 EPISODE_LUECKE = 30       # Tage ohne Nennung, ab denen ein Ticker als neue Episode zaehlt
 INDEX = {"USA": "^GSPC", "Europa": "^STOXX"}
+HAERTETEST = {}   # Zusatzauswertung des letzten evaluate() (seit 2026-12-29, index_vergleich.Haertetest)
 
 
 def _stats(rets):
@@ -123,6 +124,7 @@ def episoden(lb, schwellen):
 
 
 def evaluiere(picks):
+    global HAERTETEST
     import scorer
     cache = scorer.lade_cache()
     # Index-Charts einmal holen (fuer edge_idx und die Index-Bereinigung der
@@ -136,6 +138,7 @@ def evaluiere(picks):
     # Liste von exit_simulation.simuliere()-Ergebnissen, nur fuer Episoden, die
     # den festen 78-Tage-Stichtag im Chart tatsaechlich erreichen.
     sims = {t: [] for t in ("A", "B")}
+    haerte = index_vergleich.Haertetest(idx_charts)
     gewertet = ohne_datumsreihe = 0
     for p in picks:
         if p["tier"] not in eimer:
@@ -157,6 +160,8 @@ def evaluiere(picks):
         gewertet += 1
         edges = index_vergleich.fenster_edges(idx_charts, p.get("markt"), p["datum"], rets,
                                               pick_chart=chart, ticker=sym)
+        haerte.lege(p["tier"], index_vergleich.episoden_start(chart, p["datum"]), rets, edges,
+                    haerte.beta(p.get("markt"), chart, p["datum"], sym))
         for h, r in rets.items():
             if r is None:
                 continue
@@ -186,6 +191,7 @@ def evaluiere(picks):
             sims[p["tier"]].append(sim)
 
     scorer.speichere_cache(cache)
+    HAERTETEST = haerte.auswertung()
     if ohne_datumsreihe:
         print(f"  {ohne_datumsreihe} Episoden uebersprungen: Chart ohne Datumsreihe "
               "(feste Fenster brauchen sie).")
@@ -242,6 +248,7 @@ def main():
                     "Fenster - nur ein positiver Index-Vorsprung belegt echten "
                     "Selektions-Edge, nicht bloss einen steigenden Markt."),
         "ergebnis": ergebnis,
+        "haertetest": index_vergleich.haertetest_block(HAERTETEST),
     }
     with open(pfade.SCORE_BACKTEST, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)

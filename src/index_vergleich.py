@@ -437,3 +437,114 @@ def edge_fuer(idx_charts, markt, signal_datum, kalendertage, pick_return):
     if idx_ret is None:
         return None
     return pick_return - idx_ret
+
+
+# ---------------------------------------------------------------------------
+# Haertetest (seit 2026-12-29): Beta, Handelskosten, ohne die besten Tage
+# ---------------------------------------------------------------------------
+# edge_idx_* zieht den Index 1:1 ab und unterstellt damit jeder Aktie Beta 1.
+# Momentum-Werte schwanken oft staerker als der Markt: Steigt er, sieht eine
+# Kohorte mit Beta 1,5 nach Vorsprung aus, obwohl sie nur mehr Marktrisiko
+# trug. Handelskosten fehlten in allen Forward-Tests ganz.
+# REINE ZUSATZANZEIGE neben den bisherigen Zahlen (backtest-vergleich.html):
+# nie Score, Filter, Ampel, Push oder Grundlage der festgelegten
+# Hauptvergleiche. Kein Urteil - das faellt weiter der Statistik-Skeptiker.
+
+# Fest 120 Handelstage, nicht "so viel wie da ist": Price-Action-Hub laedt nur
+# ein Jahr Kurse, ein laengeres Fenster wuerde je Engine und Lauf wandern.
+BETA_TAGE = 120
+BETA_MINDEST_TAGE = 100
+# Tagessprung, ab dem ein Kurs als Datenfehler gilt (Pence/Pfund, fehlender Split)
+BETA_MAX_TAGESSPRUNG = 0.5
+# ANNAHME, nicht gemessen: Kauf und Verkauf zusammen, Gebuehr + Spanne + Ausfuehrung
+KOSTEN_RUNDE = 0.003
+BESTE_TAGE = 5
+# Darunter sind fuenf Tage ein zu grosser Teil der Stichprobe
+BESTE_TAGE_MINDEST_SIGNALTAGE = 20
+
+
+class Haertetest:
+    """Sammelt die Episoden eines Laufs und wertet sie je Kohorte/Horizont aus."""
+
+    def __init__(self, idx_charts):
+        self._idx = {}
+        for markt, c in (idx_charts or {}).items():
+            if hat_datumsreihe(c):
+                self._idx[markt] = {d: k for d, k in zip(c["dates"], c["closes"]) if d and k}
+        self._beta = {}
+        self._faelle = {}    # (kohorte, horizont) -> [(startbar, rendite, edge, beta)]
+
+    def beta(self, markt, pick_chart, start_ab, ticker=None, vor_datum=None):
+        """Beta gegen den Leitindex aus den BETA_TAGE Tagesrenditen VOR dem
+        Einstiegsbar - nie aus Kursen danach, sonst kennte der Test die Zukunft.
+        None bei zu kurzer Historie (z.B. Boersengang)."""
+        startbar = episoden_start(pick_chart, start_ab, vor_datum)
+        idx = self._idx.get(markt_fuer(markt, ticker)) or self._idx.get(STANDARD_MARKT)
+        if startbar is None or not idx:
+            return None
+        schluessel = (ticker, markt_fuer(markt, ticker), startbar)
+        if ticker and schluessel in self._beta:
+            return self._beta[schluessel]
+        bars = [(d, k) for d, k in zip(pick_chart["dates"], pick_chart["closes"])
+                if d and k and d < startbar and d in idx][-(BETA_TAGE + 1):]
+        paare = []
+        for (d0, k0), (d1, k1) in zip(bars, bars[1:]):
+            r = k1 / k0 - 1
+            if abs(r) <= BETA_MAX_TAGESSPRUNG:
+                paare.append((idx[d1] / idx[d0] - 1, r))
+        wert = None
+        if len(paare) >= BETA_MINDEST_TAGE:
+            mx = sum(x for x, _ in paare) / len(paare)
+            my = sum(y for _, y in paare) / len(paare)
+            var = sum((x - mx) ** 2 for x, _ in paare)
+            if var > 0:
+                wert = sum((x - mx) * (y - my) for x, y in paare) / var
+        if ticker:
+            self._beta[schluessel] = wert
+        return wert
+
+    def lege(self, kohorte, startbar, returns, edges, beta):
+        """Eine Episode in jedem erreichten Horizont ablegen."""
+        for h, r in returns.items():
+            edge = (edges or {}).get(h)
+            if r is not None and edge is not None:
+                self._faelle.setdefault((kohorte, h), []).append((startbar, r, edge, beta))
+
+    def auswertung(self, ohne_kosten=()):
+        """{kohorte: {horizont: Kennzahlen in Prozent(punkten)}}. Alle Werte
+        eines Feldes stammen von DENSELBEN n Episoden (mit Beta), damit
+        edge_idx_avg und alpha_avg vergleichbar sind.
+        ohne_kosten: baerische Kohorten - dort ist ein Minus das Ziel, Kosten
+        eines Kaufs abzuziehen waere sinnlos."""
+        out = {}
+        for (kohorte, h), alle in self._faelle.items():
+            f = [x for x in alle if x[3] is not None]
+            if not f:
+                continue
+            n = len(f)
+            # Rendite - Beta * Indexrendite; Indexrendite = Rendite - Vorsprung
+            alpha = [(tag, r - b * (r - e)) for tag, r, e, b in f]
+            mittel = sum(a for _, a in alpha) / n
+            s = {"n": n, "n_ohne_beta": len(alle) - n,
+                 "beta": round(sum(b for *_, b in f) / n, 2),
+                 "edge_idx_avg": round(sum(e for _, _, e, _ in f) / n * 100, 2),
+                 "alpha_avg": round(mittel * 100, 2)}
+            tage = {}
+            for tag, a in alpha:
+                tage.setdefault(tag, []).append(a - KOSTEN_RUNDE)
+            s["signaltage"] = len(tage)
+            if kohorte not in ohne_kosten:
+                s["netto_avg"] = round((mittel - KOSTEN_RUNDE) * 100, 2)
+                s["netto_doppelt_avg"] = round((mittel - 2 * KOSTEN_RUNDE) * 100, 2)
+                if len(tage) >= BESTE_TAGE_MINDEST_SIGNALTAGE:
+                    rest = sorted(tage.values(), key=sum, reverse=True)[BESTE_TAGE:]
+                    werte = [a for t in rest for a in t]
+                    s["ohne_beste_tage_avg"] = round(sum(werte) / len(werte) * 100, 2)
+            out.setdefault(kohorte, {})[h] = s
+        return out
+
+
+def haertetest_block(kohorten):
+    """Ausgabeblock mit den Annahmen, damit die Seite sie nicht doppelt fuehrt."""
+    return {"beta_tage": BETA_TAGE, "kosten_pct": round(KOSTEN_RUNDE * 100, 2),
+            "beste_tage": BESTE_TAGE, "kohorten": kohorten}

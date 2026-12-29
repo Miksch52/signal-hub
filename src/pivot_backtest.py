@@ -101,6 +101,10 @@ TOP10_HAUPTVERGLEICH = {"kohorten": ["TOP10_B_pflicht_ok", "TOP10_B_pflicht_nein
                         "frueheste_bewertung": "2027-05-15"}
 TOP10_MAERKTE = ("USA", "Europa")
 DUBLETTEN = 0   # vom letzten evaluate() herausgefilterte Dubletten (seit 2026-10-04)
+HAERTETEST = {}   # Zusatzauswertung des letzten evaluate() (seit 2026-12-29, index_vergleich.Haertetest)
+# Nur die Grundkohorten: SEPA-Paare und Top 10 vergleicht der Skeptiker je Paar,
+# die Top-10-Kennzahl steht in TOP10_HAUPTVERGLEICH fest.
+HAERTETEST_KOHORTEN = ("ARMED", "BREAKOUT", "ARMED_q70+", "ARMED_q<70")
 RETRO_STEP = 2                                       # jeden 2. Tag (weniger Autokorrelation)
 GATE_GRUENDE = {"kein Aufwaertstrend (Stage 2)", "zu wenig Historie"}
 
@@ -731,6 +735,7 @@ def evaluate():
     # Backtest-Report (dashboard.html hat sonst keinen Zugriff auf das lokale,
     # nie synchronisierte Forward-Logbuch in ~/Library/Application Support).
     einzelfaelle = []
+    haerte = index_vergleich.Haertetest(idx_charts)
     aktuell = {}
     charts = {}   # sym -> voller Chart-Dict (closes/highs/lows/dates), fuer _simulate_exit
     # Archiv (seit 2026-09-22): siehe pfade.PIVOT_FORWARD_ARCHIV. "gesehen"
@@ -744,7 +749,7 @@ def evaluate():
     # Folgetag zaehlten vorher mehrfach mit identischem Ergebnis. Die Dublette
     # bleibt im Logbuch stehen; ihr Archiv-Datensatz (falls schon angelegt)
     # bekommt "dublette_von" und wird unten nicht mehr nachgereicht.
-    global DUBLETTEN
+    global DUBLETTEN, HAERTETEST
     DUBLETTEN = 0
     episoden = set()
     erster_schluessel = {}   # (ticker, status, startbar) -> Archiv-Schluessel der gezaehlten Episode
@@ -792,9 +797,12 @@ def evaluate():
         # spaeter aus dem Logbuch faellt, nicht mehr einsortieren - die
         # Kriterienfelder waeren dann naemlich mit weg.
         kohorten = []
+        beta = haerte.beta(e.get("markt"), charts[sym], start, sym)
 
         def lege(label):
             kohorten.append(label)
+            if label in HAERTETEST_KOHORTEN:
+                haerte.lege(label, startbar, rets, edges, beta)
             _ablegen_alle(eimer, eimer_edge, label, erreicht)
 
         lege(e["status"])
@@ -905,6 +913,8 @@ def evaluate():
             "kohorten": kohorten,
             "fenster": {h: r for h, r, _ in erreicht},
             "fenster_edge": {h: ed for h, _, ed in erreicht if ed is not None},
+            # seit 2026-12-29: nach 120 Tagen wird der Chart nicht mehr geholt
+            "beta": beta,
             "exit_sim": e.get("exit_sim"),
             "kontraktionen": kt, "basis_wochen": bw, "eng_pct": e.get("eng_pct"),
             "kontraktionen_hl": kt_hl, "eng_hl_pct": ep_hl,
@@ -948,6 +958,10 @@ def evaluate():
         for label in rec.get("kohorten", []):
             if label in eimer:
                 _ablegen_alle(eimer, eimer_edge, label, erreicht_alt)
+            # Datensaetze von vor 2026-12-29 haben kein "beta" -> n_ohne_beta
+            if label in HAERTETEST_KOHORTEN:
+                haerte.lege(label, startbar, rec.get("fenster") or {},
+                            rec.get("fenster_edge") or {}, rec.get("beta"))
         sim = rec.get("exit_sim")
         st_alt = rec.get("status")
         if sim and f"{st_alt}_exit_staffel" in eimer:
@@ -963,6 +977,7 @@ def evaluate():
     if nachgereicht:
         print(f"Forward-Archiv: {nachgereicht} gereifte Faelle ausserhalb des "
               f"Logbuchs mitgezaehlt (Archiv gesamt {len(archiv)}).")
+    HAERTETEST = haerte.auswertung()
     fr = {st: {h: index_vergleich.ergaenze_edge(_stats(eimer[st][h]), eimer_edge[st][h])
                for h, _ in HORIZONTE} for st in eimer}
     return fr, einzelfaelle
@@ -1115,6 +1130,7 @@ def main():
         bestand["forward_stand"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
         bestand["forward_dubletten_gefiltert"] = DUBLETTEN
         bestand["top10_test"] = TOP10_HAUPTVERGLEICH
+        bestand["haertetest"] = index_vergleich.haertetest_block(HAERTETEST)
         _schreibe_backtest(bestand)
         if fr:
             _druck_tabelle("=== FORWARD realisiert (unverzerrt, reift ueber Zeit) ===", fr)
@@ -1144,7 +1160,7 @@ def main():
         try:
             alt = json.load(open(pfade.PIVOT_BACKTEST, encoding="utf-8"))
             for k in ("forward_realisiert", "forward_einzelfaelle", "forward_stand",
-                      "forward_dubletten_gefiltert"):
+                      "forward_dubletten_gefiltert", "haertetest"):
                 if k in alt:
                     out[k] = alt[k]
         except Exception:
