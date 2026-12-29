@@ -157,10 +157,9 @@ const esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'
 const zahl=(x,n)=>x.toLocaleString('de-DE',{minimumFractionDigits:n,maximumFractionDigits:n});
 const tag=t=>t.slice(8,10)+'.'+t.slice(5,7)+'.'+t.slice(0,4);
 const statusVon=z=>STATUS[z.status]?z.status:'unbekannt';
-let D=null,markt='us';
+let D=null,markt='us';   // startet immer mit USA, Wahl wird nicht gespeichert (Nutzerwunsch 2026-12-29)
 let breitAlt=false;
 const wahl=new Set();   // gewählte Status, leer = alle; bewusst nicht gespeichert, damit beim Öffnen nie Werte fehlen
-try{ if(localStorage.getItem('mts_staerkste_markt')==='eu') markt='eu'; }catch(e){}
 
 function zeile(z){
   const kurs=x=>x==null?'–':zahl(x,2), eti=[];
@@ -239,7 +238,7 @@ function zeige(){
 }
 document.querySelectorAll('.wahl button').forEach(b=>b.addEventListener('click',()=>{
   const k=b.dataset.status;
-  if(b.dataset.markt){ markt=b.dataset.markt; try{localStorage.setItem('mts_staerkste_markt',markt);}catch(e){} }
+  if(b.dataset.markt){ markt=b.dataset.markt; }
   else if(!k) wahl.clear();
   else { wahl.delete(k)||wahl.add(k); if(wahl.size===Object.keys(STATUS).length) wahl.clear(); }
   zeige();
