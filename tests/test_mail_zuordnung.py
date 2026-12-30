@@ -1,15 +1,25 @@
 """TraderFox-Mails landen bei der richtigen Aktie, und eine verstummte Mail-Art faellt auf."""
+import importlib.util
 import json
 import os
 import sys
+import types
 from datetime import date, timedelta
 
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-import pdf_screener
 import quellen_watchdog as qw
 import ticker_resolver
+
+# Im Deploy-Gate fehlt pypdf, und pdf_screener beendet sich dann beim Import.
+# Die Textsuche braucht das Paket nicht: Platzhalter nur für den Import.
+_ohne_pypdf = importlib.util.find_spec("pypdf") is None
+if _ohne_pypdf:
+    sys.modules["pypdf"] = types.ModuleType("pypdf")
+import pdf_screener
+if _ohne_pypdf:
+    del sys.modules["pypdf"]
 
 
 @pytest.mark.parametrize("name", ["SimilarWeb Ltd", "Drägerwerk AG & Co. KGaA", "Friedrich Vorwerk Group SE",
