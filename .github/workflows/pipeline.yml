@@ -946,8 +946,20 @@ jobs:
         # HTML-Seite zurueck (200, Content-Type text/html) statt echtem JSON -
         # unbemerkt, weil der Fallback den Fehler leise schluckt. Jetzt beide
         # Endungen deployen, damit fetch(...) wie im Code vorgesehen greift.
+        #
+        # Leerlaeufe (kein faelliger Slot, seit 2026-12-30): pivot_backtest.* und
+        # top_setups_katalysator.* liegen dort nur als aus R2 geholte Kopie. Lief
+        # nebenher der echte Lauf, schrieb der Leerlauf sie veraltet zurueck
+        # (29.12.: Pivot 21:50 gerechnet, 22:13 ueberschrieben, 22:14 live).
+        # Test: tests/test_leerlauf_upload.py
+        env:
+          NEUE_DATEN: ${{ needs.signal-hub.outputs.neue_daten }}
         run: |
-          [ -d data/signal-hub ] && rclone copy data/signal-hub/ r2:signalhub-magazine/_deploy/signal-hub/ --include "*.js" --include "*.json" || true
+          NUR_KOPIE=()
+          if [ "$NEUE_DATEN" != "true" ]; then
+            NUR_KOPIE=(--filter "- pivot_backtest.*" --filter "- top_setups_katalysator.*")
+          fi
+          [ -d data/signal-hub ] && rclone copy data/signal-hub/ r2:signalhub-magazine/_deploy/signal-hub/ "${NUR_KOPIE[@]}" --filter "+ *.js" --filter "+ *.json" --filter "- *" || true
           [ -d data/price-action-hub ] && rclone copy data/price-action-hub/ r2:signalhub-magazine/_deploy/price-action-hub/ --include "*.js" --include "*.json" || true
           [ -d data/rotation-dashboard ] && rclone copy data/rotation-dashboard/ r2:signalhub-magazine/_deploy/rotation-dashboard/ --include "*.js" --include "*.json" || true
 
@@ -961,7 +973,10 @@ jobs:
       # Vergleicht/erneuert den Schnappschuss nur, wenn er >= 28 Tage alt
       # ist - an allen anderen Tagen tut dieser Schritt nichts (siehe
       # SNAPSHOT_MINDESTALTER_TAGE im Skript), kein Push-Spam bei 4x/Tag.
+      # Nur mit neuen Daten: im Leerlauf fehlen fast alle Dateien, ein faelliger
+      # Monats-Schnappschuss wuerde leer erneuert (seit 2026-12-30).
       - name: Forward-Test-Waechter ausfuehren
+        if: needs.signal-hub.outputs.neue_daten == 'true'
         env:
           SIGNALHUB_CONFIG_JSON: ${{ secrets.SIGNALHUB_CONFIG_JSON }}
         run: |
