@@ -50,7 +50,8 @@ PRODUKTIVITAET_UNTER = 2.0      # Prozent zum Vorjahr, Marke aus dem Interview
 LOHNSTUECK_UEBER = 3.0
 OEL_UEBER = 90.0                # US-Dollar je Fass
 OEL_TAGE = 60                   # "anhaltend" beziffert Wood nicht: nur Zaehlung, kein Urteil
-WOCHEN = 13                     # Vergleichszeitraum Bankaktien
+WOCHEN = 13                     # Vergleichszeitraum Banken und Zinsaufschlag
+KURZ_TAGE = 5                   # Meldetage fuer den Kurzfristvergleich
 GROSSE = ("openai/", "anthropic/", "google/")
 MIN_MODELLE = 50                # weniger = Antwort unvollstaendig, kein Eintrag
 
@@ -193,15 +194,24 @@ def banken(aufschlag, kbe, spy):
     if aufschlag:
         tag, wert = aufschlag[-1]
         alt = wert_am(aufschlag, _tage_vor(tag, 7 * WOCHEN))
+        kurz = aufschlag[-1 - KURZ_TAGE][1] if len(aufschlag) > KURZ_TAGE else None
+        fenster = [(w, t) for t, w in aufschlag if t >= _tage_vor(tag, 7 * WOCHEN)]
+        alle = [w for _, w in aufschlag]
         aus["aufschlag"] = {"stand": tag, "pct": round(wert, 2),
-                            "diff_pp": round(wert - alt, 2) if alt is not None else None}
+                            "diff_pp": round(wert - alt, 2) if alt is not None else None,
+                            # kurz und lang nebeneinander: beides kann gegenlaeufig sein
+                            "start_pct": round(alt, 2) if alt is not None else None,
+                            "kurz_pp": round(wert - kurz, 2) if kurz is not None else None, "kurz_tage": KURZ_TAGE,
+                            "hoch_13w": {"pct": round(max(fenster)[0], 2), "tag": max(fenster)[1]},
+                            "spanne": {"seit": aufschlag[0][0], "tief": round(min(alle), 2), "hoch": round(max(alle), 2)}}
     if kbe and spy:
         tag = min(kbe[-1][0], spy[-1][0])       # beide zum selben Tag
         start = _tage_vor(tag, 7 * WOCHEN)
         x = [(wert_am(r, tag), wert_am(r, start)) for r in (kbe, spy)]
         if all(a and b for a, b in x):
             b, s = ((a / b - 1) * 100 for a, b in x)
-            aus["aktien"] = {"stand": tag, "banken_pct": round(b, 1), "sp500_pct": round(s, 1)}
+            aus["aktien"] = {"stand": tag, "banken_pct": round(b, 1), "sp500_pct": round(s, 1),
+                             "abstand_pp": round(b - s, 1)}
     return aus or None
 
 

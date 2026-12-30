@@ -270,6 +270,7 @@
   .wz{border-top:1px solid var(--line);padding:10px 0;font-size:14px;line-height:1.5} .wz .hinweis{margin-top:3px}
   .wz-kopf{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:4px}
   .wz-mehr{border-top:1px solid var(--line);font-size:13px;color:var(--muted)} .wz-mehr p{margin:0 0 8px}
+  .wz .wz-mehr{border-top:0} .wz-links{margin:0 0 8px;padding:0;list-style:none} .wz-links a{display:flex;align-items:center;min-height:44px;color:var(--primary)}
   .wz-mehr summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--primary);font-weight:600}
   @media print{ .wz-mehr{display:none} }
   .notizfeld summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--primary);font-weight:600;font-size:14px}
@@ -809,6 +810,71 @@ function wzUmsatzHtml(w, eigene){
     `(${wzTag(z.neu.tag)}${z.neu.eigen ? ', dein Eintrag' : ''})${z.alt ? `, davor ${zahlDe(z.alt.mrd, z.alt.mrd % 1 ? 1 : 0)} (${wzTag(z.alt.tag)})` : ''}</div>`).join('') +
     (alt ? '<div class="hinweis warn">Umsatzstand älter als 100 Tage. Bitte neue Zahlen eintragen.</div>' : '');
 }
+// Hintergrund je Punkt (seit 2026-12-30, Nutzerwunsch "verstehen und selbst recherchieren").
+// Fester Text, Fakten am 30.12.2026 in den verlinkten Quellen geprüft. Termine
+// (bis:) verschwinden nach Ablauf von selbst. Neue Aussage nur mit gelesener Quelle.
+const WZ_HINTERGRUND = {
+  produktivitaet:{
+    text:['<b>Was ist das?</b> Produktivität ist die Produktion je Arbeitsstunde. Lohnstückkosten sind die Lohnkosten je hergestellter Einheit. Sie steigen, wenn die Löhne schneller wachsen als die Produktivität.',
+      '<b>Warum achtet Wood darauf?</b> Sie erwartet, dass neue Technik Firmen produktiver macht und die Preise deshalb eher fallen. Sinkt die Produktivität und steigen zugleich die Lohnstückkosten, spricht das gegen diese Erwartung: Firmen geben höhere Kosten oft über Preise weiter. In ihrem Investorenbrief hält sie auf Dauer sogar 5 bis 6 % Produktivitätsplus für möglich.',
+      '<b>Achtung bei Schlagzeilen:</b> US-Medien nennen meist das Quartal aufs Jahr hochgerechnet (Q3 2026: +4,9 %). Die Karte zeigt den ruhigeren Vergleich zum Vorjahr.'],
+    termine:[{bis:'2027-02-04', text:'Nächste Zahlen (Q4 2026): 04.02.2027, 14:30 Uhr.'}],
+    links:[['https://www.bls.gov/productivity/', 'US-Arbeitsministerium: neueste Zahlen und Termine'], ['https://fred.stlouisfed.org/series/OPHNFB', 'Produktivität als Kurve'],
+      ['https://fred.stlouisfed.org/series/ULCNFB', 'Lohnstückkosten als Kurve'],
+      ['https://www.ark-invest.com/articles/market-commentary/investor-letter-cathie-wood', 'Woods Investorenbrief vom 22.09.2026 (englisch)']]},
+  ki:{
+    text:['<b>Warum ist das wichtig?</b> Rechenzentren kosten sehr viel Geld. Das rechnet sich nur, wenn der Umsatz der KI-Anbieter weiter wächst. Token sind die Texteinheiten, nach denen abgerechnet wird.',
+      '<b>Fallende Preise allein sind kein Warnzeichen.</b> Sie sind unkritisch, solange die Nutzung schneller wächst. Kritisch wird es erst zusammen mit stagnierendem Umsatz. Für 2025 beschreibt Wood genau das gute Muster: Kosten stark gefallen, Nutzung stark gestiegen.',
+      '<b>Zwei Arten von Preisen:</b> Für gleiche Leistung fielen die Preise laut Epoch AI je nach Aufgabe um das 9- bis 900-Fache pro Jahr (Stand März 2025). Die Karte misst dagegen Listenpreise aktueller Modelle. Sie können steigen, weil neue Modelle mehr können.',
+      '<b>So findest du den KI-Umsatz:</b> <b>1.</b> Unten die Nachrichtensuche öffnen. <b>2.</b> Auf „annualized revenue“ oder „run rate“ achten, also den letzten Stand aufs Jahr hochgerechnet. Nicht nehmen: „target“, „forecast“ oder „projected“, das sind Ziele und Prognosen. ' +
+        '<b>3.</b> Den Stichtag der Zahl notieren, nicht das Datum des Artikels. <b>4.</b> In der Zeile eintragen: Stichtag | Anbieter | Milliarden Dollar | Quelle.',
+      '<b>Wo steht es?</b> Anthropic ist seit November 2026 an der Börse (Kürzel ANT) und berichtet an die US-Börsenaufsicht SEC. Bei OpenAI gibt es bisher vor allem Presseberichte, die sind weniger sicher.'],
+    termine:[{bis:'2027-03-31', text:'Anthropic: Der erste Jahresbericht wird bis 31.03.2027 erwartet, ein genauer Termin stand am 30.12.2026 noch nicht fest.'}],
+    links:[['https://news.google.com/search?q=OpenAI%20annualized%20revenue&hl=en-US&gl=US&ceid=US:en', 'Nachrichtensuche OpenAI-Umsatz'],
+      ['https://news.google.com/search?q=Anthropic%20run-rate%20revenue&hl=en-US&gl=US&ceid=US:en', 'Nachrichtensuche Anthropic-Umsatz'],
+      ['https://www.sec.gov/edgar/search/#/q=Anthropic%20run-rate%20revenue', 'SEC: Pflichtberichte durchsuchen (dort auf den Firmennamen Anthropic achten, viele Treffer sind andere Firmen)'],
+      ['https://www.cnbc.com/2026/12/04/openai-revenue-target-wsj.html', 'CNBC: OpenAI unter Umsatzziel (04.12.2026)'],
+      ['https://openrouter.ai/rankings', 'OpenRouter: welche Modelle genutzt werden'], ['https://epoch.ai/data-insights/llm-inference-price-trends', 'Epoch AI: Preise bei gleicher Leistung']]},
+  banken:{
+    text:['<b>Was sind CDS?</b> Credit Default Swaps sind Versicherungen gegen einen Kreditausfall. Werden sie für Banken teurer, rechnet der Markt mit mehr Risiko.',
+      '<b>Was zeigt der Zinsaufschlag?</b> So viel mehr Zins zahlen US-Firmen mit schwacher Bonität (BB und darunter) gegenüber US-Staatsanleihen. Steigt er, verlangen Anleger mehr Geld fürs Risiko. Er misst Firmen, nicht Banken.',
+      '<b>Was zeigen die Bankaktien?</b> Fallen sie deutlich stärker als der Gesamtmarkt, traut der Markt den Banken weniger zu. Der Grund kann auch ein anderer sein, etwa Zinsen oder Gewinne.',
+      '<b>Worum geht es Wood?</b> Rund 16 Billionen Dollar in Private Credit und Private Equity mit variablen Zinsen. Das sind Kredite und Beteiligungen außerhalb der Börse. Bleiben die Zinsen hoch, können Schuldner ausfallen und Banken mitziehen.'],
+    links:[['https://fred.stlouisfed.org/series/BAMLH0A0HYM2', 'Zinsaufschlag als Kurve'], ['https://www.ssga.com/us/en/intermediary/etfs/state-street-spdr-sp-bank-etf-kbe', 'Bank-ETF KBE: was drinsteckt'],
+      ['https://www.fdic.gov/quarterly-banking-profile', 'FDIC: Lage der US-Banken je Quartal'], ['https://www.federalreserve.gov/data/sloos.htm', 'Fed-Umfrage: vergeben Banken strenger Kredite?'],
+      ['https://www.financialresearch.gov/financial-stress-index/', 'OFR-Stressindex der Finanzmärkte'], ['https://www.federalreserve.gov/publications/financial-stability-report.htm', 'Fed-Bericht zur Finanzstabilität'],
+      ['https://news.google.com/search?q=bank%20credit%20default%20swaps%20private%20credit&hl=en-US&gl=US&ceid=US:en', 'Nachrichtensuche Bank-CDS']]},
+  oel:{
+    text:['<b>Warum ist Öl ein Risiko?</b> Teure Energie erhöht Kosten und Preise. Dann könnte die US-Notenbank bremsen, obwohl die Wirtschaft schwächer wird. Genau diesen Fehler nennt Wood im Interview als größtes Risiko.',
+      '<b>Brent oder WTI?</b> Brent ist die Leitsorte für Europa und den Welthandel, WTI die für die USA. Im Interview fehlt die Sorte, deshalb stehen beide hier.',
+      '<b>Prognose zum Vergleich:</b> Die US-Energiebehörde EIA rechnete am 08.12.2026 für 2027 mit im Schnitt 85 $ für Brent. Wood erwartet im Investorenbrief für die nächsten Jahre sogar einen Rückfall Richtung 30 bis 35 $. Beides sind Schätzungen, der aktuelle Preis steht oben.'],
+    termine:[{bis:'2027-01-12', text:'Nächste EIA-Prognose: 12.01.2027.'}],
+    links:[['https://www.eia.gov/outlooks/steo/', 'EIA: monatliche Energieprognose'], ['https://fred.stlouisfed.org/series/DCOILBRENTEU', 'Brent als Kurve'], ['https://fred.stlouisfed.org/series/DCOILWTICO', 'WTI als Kurve'],
+      ['../makro.html', 'Makro-Simulator: was teures Öl auslöst']]}
+};
+function wzHintergrund(id, heute){
+  const h = WZ_HINTERGRUND[id], tag = heute || new Date().toISOString().slice(0, 10);
+  return '<details class="wz-mehr"><summary>🔎 Hintergrund und Recherche</summary>' + h.text.map(x => `<p>${x}</p>`).join('') +
+    (h.termine || []).filter(t => t.bis >= tag).map(t => `<p>📅 ${t.text}</p>`).join('') +
+    '<ul class="wz-links">' + h.links.map(([u, n]) => `<li><a href="${u}"${u.startsWith('https') ? ' target="_blank" rel="noopener noreferrer"' : ''}>${n}</a></li>`).join('') + '</ul></details>';
+}
+// Lesesätze: nur aus den Zahlen abgeleitet, keine Prognose
+function wzLesenAufschlag(a){
+  if(typeof a.kurz_pp !== 'number' || typeof a.diff_pp !== 'number') return '';
+  const wort = (x, g) => Math.abs(x) < g ? 'kaum verändert' : x > 0 ? 'gestiegen' : 'gefallen';
+  const k = wort(a.kurz_pp, 0.05), l = wort(a.diff_pp, 0.1);
+  const gegen = (k === 'gefallen' && l === 'gestiegen') || (k === 'gestiegen' && l === 'gefallen');
+  return `<div><b>So liest du das:</b> In den letzten ${esc(a.kurz_tage)} Meldetagen ${k} (${wzVz(a.kurz_pp, 2)} Punkte), über 13 Wochen ${l} (von ${zahlDe(a.start_pct, 2)} % auf ${zahlDe(a.pct, 2)} %).` +
+    (!gegen ? '' : l === 'gestiegen' ? ' Also zuletzt etwas Beruhigung, auf Quartalssicht aber mehr Anspannung.' : ' Also zuletzt etwas mehr Anspannung, auf Quartalssicht aber Beruhigung.') +
+    ` Höchster Stand in dieser Zeit: ${zahlDe(a.hoch_13w.pct, 2)} % am ${wzTag(a.hoch_13w.tag)}. Spanne seit ${wzTag(a.spanne.seit)}: ${zahlDe(a.spanne.tief, 2)} bis ${zahlDe(a.spanne.hoch, 2)} %.</div>`;
+}
+function wzLesenAktien(x){
+  if(typeof x.abstand_pp !== 'number') return '';
+  const b = zahlDe(Math.abs(x.abstand_pp), 1);
+  return '<div><b>So liest du das:</b> ' + (Math.abs(x.abstand_pp) < 1 ? 'Banken laufen etwa wie der Gesamtmarkt.'
+    : x.abstand_pp < 0 ? `Banken liefen ${b} Punkte schwächer als der Gesamtmarkt. Das zeigt Zurückhaltung gegenüber Banken, beweist aber keinen Kreditstress.`
+      : `Banken liefen ${b} Punkte besser als der Gesamtmarkt. Das spricht derzeit nicht für Bankenstress.`) + '</div>';
+}
 function warnzeichenHtml(d){
   const w = d.warnzeichen;
   if(!w) return '';
@@ -826,21 +892,21 @@ function warnzeichenHtml(d){
   return '<section class="karte" id="warnzeichen"><div class="eyebrow">🚨 Drei Warnzeichen für 2027</div>' +
     `<div class="hinweis" style="margin:0 0 6px">🎙 ${esc((w.interview || {}).text)} <b>Reine Anzeige: Als Warnsignal für Aktien ist keiner der Punkte historisch belegt.</b></div>` +
     punkt('1 · Produktivität und Lohnkosten (USA)', p ? `<span class="chip ${p.erreicht ? 'gelb' : 'gruen'}">${p.erreicht ? 'erreicht' : 'nicht erreicht'}</span>` : '',
-      p ? `<div>Produktivität <b>${wzVz(p.produktivitaet_pct)} %</b>, Lohnstückkosten <b>${wzVz(p.lohnstueck_pct)} %</b> zum Vorjahr (${esc(p.stand)})</div>` +
+      (p ? `<div>Produktivität <b>${wzVz(p.produktivitaet_pct)} %</b>, Lohnstückkosten <b>${wzVz(p.lohnstueck_pct)} %</b> zum Vorjahr (${esc(p.stand)})</div>` +
         `<div class="hinweis">Marke: Produktivität unter ${zahlDe(m.produktivitaet_unter)} % und zugleich Lohnstückkosten über ${zahlDe(m.lohnstueck_ueber)} %.` +
-        (pv ? ` Quartal davor: ${wzVz(pv.produktivitaet_pct)} % und ${wzVz(pv.lohnstueck_pct)} %.` : '') + '</div>' : fehlt) +
+        (pv ? ` Quartal davor: ${wzVz(pv.produktivitaet_pct)} % und ${wzVz(pv.lohnstueck_pct)} %.` : '') + '</div>' : fehlt) + wzHintergrund('produktivitaet')) +
     punkt('2 · KI-Umsatz und Token-Preise', ohne, `<div id="wz-umsatz">${wzUmsatzHtml(w, [])}</div>` +
       (neu ? `<div>Token-Preis im Mittel: <b>${preis(neu.alle)}</b> je 1 Mio. Token` +
         (neu.grosse != null ? `, neue Modelle von OpenAI, Anthropic und Google: <b>${preis(neu.grosse)}</b>` : '') + ` (${wzTag(neu.tag)})</div>` +
         `<div class="hinweis">${vor ? `Ausgabe davor: ${preis(vor.alle)} und ${preis(vor.grosse)}. Beginn ${wzTag(erst.tag)}: ${preis(erst.alle)} und ${preis(erst.grosse)}.`
-          : 'Erste Messung. Ein Verlauf entsteht ab der nächsten Ausgabe.'}</div>` : fehlt) + '<div id="wz-eingabe"></div>') +
+          : 'Erste Messung. Ein Verlauf entsteht ab der nächsten Ausgabe.'}</div>` : fehlt) + '<div id="wz-eingabe"></div>' + wzHintergrund('ki')) +
     punkt('3 · Stress bei Banken und Krediten', ohne,
-      (b.aufschlag ? `<div>Zinsaufschlag riskanter US-Firmenanleihen: <b>${zahlDe(b.aufschlag.pct, 2)} %</b>, in 13 Wochen ${wzVz(b.aufschlag.diff_pp, 2)} Prozentpunkte (${wzTag(b.aufschlag.stand)})</div>` : '') +
-      (b.aktien ? `<div>US-Bankaktien in 13 Wochen: <b>${pz(b.aktien.banken_pct)}</b>, S&amp;P 500 ${pz(b.aktien.sp500_pct)} (${wzTag(b.aktien.stand)})</div>` : '') +
+      (b.aufschlag ? `<div>Zinsaufschlag riskanter US-Firmenanleihen: <b>${zahlDe(b.aufschlag.pct, 2)} %</b>, in 13 Wochen ${wzVz(b.aufschlag.diff_pp, 2)} Prozentpunkte (${wzTag(b.aufschlag.stand)})</div>` + wzLesenAufschlag(b.aufschlag) : '') +
+      (b.aktien ? `<div>US-Bankaktien in 13 Wochen: <b>${pz(b.aktien.banken_pct)}</b>, S&amp;P 500 ${pz(b.aktien.sp500_pct)} (${wzTag(b.aktien.stand)})</div>` + wzLesenAktien(b.aktien) : '') +
       (b.aufschlag || b.aktien ? '' : fehlt) +
-      '<div class="hinweis">Ersatzwerte: Für die im Interview genannten Kreditausfall-Versicherungen (CDS) der Banken gibt es keine freie Datenreihe.</div>') +
+      '<div class="hinweis">Ersatzwerte: Für die im Interview genannten Kreditausfall-Versicherungen (CDS) der Banken gibt es keine freie Datenreihe.</div>' + wzHintergrund('banken')) +
     punkt('Dazu · Ölpreis', oelChip, (sorte(o.brent, 'Brent') + sorte(o.wti, 'WTI') || fehlt) +
-      `<div class="hinweis">Im Interview als Risiko genannt: anhaltend über ${zahlDe(m.oel_ueber)} $. Sorte und Dauer sind offen.</div>`) +
+      `<div class="hinweis">Im Interview als Risiko genannt: anhaltend über ${zahlDe(m.oel_ueber)} $. Sorte und Dauer sind offen.</div>` + wzHintergrund('oel')) +
     '<details class="wz-mehr"><summary>Wie belastbar ist das? Quellen</summary>' +
     '<p>Kein Verkaufssignal, ohne Wirkung auf Ampel, Score oder Kandidaten.</p>' +
     '<p><b>Punkt 1:</b> Seit 1990 traf das in 16 Quartalen zu, verteilt auf 8 Phasen. Der S&amp;P 500 stand 12 Monate später im Median 13,8 % höher, nach den übrigen Quartalen 12,0 %. ' +
@@ -850,7 +916,8 @@ function warnzeichenHtml(d){
     '<p><b>KI-Umsatz:</b> Letzter Stand aufs Jahr hochgerechnet. Die Anbieter rechnen unterschiedlich, deshalb nur je Anbieter vergleichen.</p>' +
     `<p>Quellen: ${fred('OPHNFB', 'Produktivität')}, ${fred('ULCNFB', 'Lohnstückkosten')}, ${fred('BAMLH0A0HYM2', 'Zinsaufschlag (ICE BofA)')}, ${fred('DCOILBRENTEU', 'Brent')}, ${fred('DCOILWTICO', 'WTI')} über FRED; ` +
     'Bankaktien: ETF KBE gegen SPY (Yahoo); <a href="https://openrouter.ai/models" target="_blank" rel="noopener noreferrer">OpenRouter</a>; ' +
-    `<a href="${esc(w.ki_umsatz_link)}" target="_blank" rel="noopener noreferrer">KI-Umsatz (Yahoo Finance, 05.12.2026)</a>.</p></details></section>`;
+    `<a href="${esc(w.ki_umsatz_link)}" target="_blank" rel="noopener noreferrer">KI-Umsatz (Yahoo Finance, 05.12.2026)</a>.</p>` +
+    '<p>Zum Weiterlesen: <a href="https://www.ark-invest.com/articles/market-commentary/investor-letter-cathie-wood" target="_blank" rel="noopener noreferrer">Investorenbrief von Cathie Wood</a> (englisch), nicht das Interview selbst.</p></details></section>';
 }
 function wzEingabe(d, sp, eigene){   // nur mit Gist-Token, schreibt nur auf Knopfdruck
   const host = document.getElementById('wz-eingabe'), umsatz = document.getElementById('wz-umsatz');

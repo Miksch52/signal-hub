@@ -3,6 +3,7 @@
 """Selbsttest Drei Warnzeichen der Wochenendausgabe (seit 2026-12-30). Ohne Netz."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -48,9 +49,18 @@ def test_banken_vergleicht_denselben_tag():
     kbe = [(t, 100.0) for t in tage[:-1]] + [(tage[-1], 90.0)]
     spy = [(t, 200.0) for t in tage] + [("2026-12-31", 400.0)]      # einen Tag weiter als KBE
     b = wz.banken([(tage[0], 3.0), (tage[-1], 3.5)], kbe, spy)
-    assert b["aktien"] == {"stand": tage[-1], "banken_pct": -10.0, "sp500_pct": 0.0}
+    assert b["aktien"] == {"stand": tage[-1], "banken_pct": -10.0, "sp500_pct": 0.0, "abstand_pp": -10.0}
     assert b["aufschlag"]["diff_pp"] == 0.5
     assert wz.banken(None, kbe, None) is None
+
+
+def test_zinsaufschlag_kurz_und_lang_koennen_gegenlaeufig_sein():
+    tage = [(datetime(2026, 9, 1) + timedelta(days=i)).strftime("%Y-%m-%d") for i in range(120)]
+    reihe = [(t, 3.0) for t in tage[:60]] + [(t, 3.9) for t in tage[60:115]] + [(t, 3.5) for t in tage[115:]]
+    a = wz.banken(reihe, None, None)["aufschlag"]
+    assert (a["kurz_pp"], a["diff_pp"], a["start_pct"], a["pct"]) == (-0.4, 0.5, 3.0, 3.5)
+    assert a["hoch_13w"]["pct"] == 3.9 and a["spanne"] == {"seit": tage[0], "tief": 3.0, "hoch": 3.9}
+    assert wz.banken([("2026-12-28", 3.5)], None, None)["aufschlag"]["kurz_pp"] is None      # zu kurze Reihe
 
 
 def modelle(n=60, **extra):
@@ -119,3 +129,37 @@ console.log(JSON.stringify([e, wzUmsatz([{tag:'2026-11-30', anbieter:'OpenAI', m
     e, u = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True, timeout=20).stdout)
     assert [x["mrd"] for x in e["ok"]] == [55.5, 51] and len(e["fehler"]) == 2
     assert len(u) == 1 and u[0]["neu"]["tag"] == "2027-01-31" and u[0]["alt"]["mrd"] == 51
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node fehlt")
+def test_hintergrund_je_punkt_mit_links_und_ablaufenden_terminen():
+    js = "const esc = s => String(s), zahlDe = (x, n) => x.toFixed(n || 0);\n"
+    js += SEITE[SEITE.index("const wzTag"):SEITE.index("function wzEintraege")]
+    js += SEITE[SEITE.index("const WZ_HINTERGRUND"):SEITE.index("function warnzeichenHtml")]
+    js += """
+const a = {kurz_pp:-0.4, kurz_tage:5, diff_pp:0.5, start_pct:3, pct:3.5, hoch_13w:{pct:3.9, tag:'2026-12-15'}, spanne:{seit:'2026-01-01', tief:3, hoch:3.9}};
+console.log(JSON.stringify({h:WZ_HINTERGRUND, vor:wzHintergrund('oel', '2027-01-12'), nach:wzHintergrund('oel', '2027-01-13'),
+  gegen:wzLesenAufschlag(a), gleich:wzLesenAufschlag({...a, kurz_pp:0.4}), leer:wzLesenAufschlag({}),
+  schwach:wzLesenAktien({abstand_pp:-6.7}), stark:wzLesenAktien({abstand_pp:3}), wie:wzLesenAktien({abstand_pp:0.2})}));"""
+    r = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True, timeout=20).stdout)
+    assert set(r["h"]) == {"produktivitaet", "ki", "banken", "oel"}
+    for id_, h in r["h"].items():
+        assert f"wzHintergrund('{id_}')" in SEITE and len(h["text"]) >= 3 and len(h["links"]) >= 3
+        assert all(u.startswith("https://") or u == "../makro.html" for u, _ in h["links"])
+        assert not re.search(r"kaufen|Kursziel|aussteigen|einsteigen", " ".join(h["text"]), re.I)
+    assert "12.01.2027" in r["vor"] and "12.01.2027" not in r["nach"]
+    assert "gefallen" in r["gegen"] and "gestiegen" in r["gegen"] and "mehr Anspannung." in r["gegen"]
+    assert "Quartalssicht" not in r["gleich"] and r["leer"] == ""
+    assert "6.7 Punkte schwächer" in r["schwach"] and "besser" in r["stark"] and "etwa wie" in r["wie"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node fehlt")
+def test_seitenskripte_sind_gueltiges_javascript(tmp_path):
+    """Ein Klammerfehler legt die ganze Wochenendausgabe lahm (Fund 2026-12-30)."""
+    skripte = re.findall(r"<script>(.*?)</script>", SEITE, re.S)
+    assert skripte
+    for i, s in enumerate(skripte):
+        datei = tmp_path / f"s{i}.js"
+        datei.write_text(s, encoding="utf-8")
+        r = subprocess.run(["node", "--check", str(datei)], capture_output=True, text=True, timeout=20)
+        assert r.returncode == 0, r.stderr[:500]
