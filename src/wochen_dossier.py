@@ -49,6 +49,7 @@ import termin_kalender
 import wochen_themen
 import wochen_impulse
 import leitartikel
+import warnzeichen
 
 HIER = os.path.dirname(os.path.abspath(__file__))       # .../Signal-Hub/src
 PROJEKT = os.path.dirname(HIER)                           # .../Signal-Hub
@@ -599,7 +600,8 @@ def kalenderwoche(d, jetzt):
 
 
 def baue_dossier(d, vorwoche=None, jetzt=None, warn_tage=EARNINGS_WARN_TAGE_STANDARD, schlagzeilen=None,
-                 im_gespraech=None, narrative=None, themen=None, aufzug=None, wetter=None, earnings_universum=None):
+                 im_gespraech=None, narrative=None, themen=None, aufzug=None, wetter=None, earnings_universum=None,
+                 warnzeichen_daten=None):
     jetzt = jetzt or datetime.now(timezone.utc)
     kands, n_setups = kandidaten(d, warn_tage)
     t = termine(d, jetzt)
@@ -615,6 +617,8 @@ def baue_dossier(d, vorwoche=None, jetzt=None, warn_tage=EARNINGS_WARN_TAGE_STAN
         "marktlage": marktlage(d),
         "wochenbilanz": wochenbilanz(d.get("index_reihen"), _kursspeicher_lauf(d)),
         "tickerleiste": tickerleiste(d.get("leiste_reihen"), _kursspeicher_lauf(d)),
+        # Seit 2026-12-30: drei Warnzeichen fuer 2027 (warnzeichen.py), reine Anzeige
+        "warnzeichen": warnzeichen_daten,
         "trichter": trichter(d),
         "system": systemstand(d),
         "termine": t,
@@ -734,6 +738,8 @@ def main():
             print(f"Wochen-Dossier: Vorwoche {a.vorwoche} nicht lesbar - ohne Vergleich.")
 
     news = gespraech = narr = themen = aufzug = wetter = earn_uni = None
+    # ohne Netz: Verlauf der Token-Preise aus der Vorwoche trotzdem weitertragen
+    warn = (vorwoche or {}).get("warnzeichen")
     themen_titel = []
     if not a.ohne_netz:
         import im_gespraech
@@ -749,9 +755,11 @@ def main():
         wetter = wochen_themen.wetter()
         von, bis = handelswoche(d, datetime.now(timezone.utc))
         earn_uni = wochen_themen.earnings_woche(von, bis, d.get("universum"))
+        jetzt = datetime.now(timezone.utc)
+        warn = warnzeichen.sammle(vorwoche, kalenderwoche(d, jetzt), jetzt)
     dossier = baue_dossier(d, vorwoche, warn_tage=earnings_warn_tage(), schlagzeilen=news,
                            im_gespraech=gespraech, narrative=narr, themen=themen, aufzug=aufzug,
-                           wetter=wetter, earnings_universum=earn_uni)
+                           wetter=wetter, earnings_universum=earn_uni, warnzeichen_daten=warn)
     if a.berichtigung:
         dossier["berichtigung"] = fremdtext_kurz(a.berichtigung)
     if not a.ohne_netz:
