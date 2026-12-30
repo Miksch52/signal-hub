@@ -27,6 +27,12 @@ waren (z.B. PDF an Tagen ohne neues Magazin), loesen dadurch bewusst KEINEN
 Alarm aus: die Schwelle bezieht sich auf die eigene Historie der Quelle, nicht
 auf einen festen Erwartungswert.
 
+Mail-Arten (seit 2026-12-31): Die Mail-Quelle zaehlt alle Arten zusammen und
+umfasst 14 Tage. Als im Dezember 2026 nur die Jahreshoch-Mails ausblieben, fiel
+das nicht auf. Deshalb merkt sich pruefe_mail_arten() je Art die Empfangstage
+und meldet EINMAL je Ausfall, wenn eine regelmaessige Art MAIL_ART_STILL_TAGE
+lang nicht mehr kam (abbestellt, eingestellt oder Betreff geaendert).
+
 Aufruf: python3 src/quellen_watchdog.py
 (in run.py::pipeline() direkt nach den fuenf *_screener.py-Laeufen, vor
 scorer.py - unabhaengig von dessen Erfolg, denn scorer.py liest ohnehin
@@ -64,6 +70,12 @@ QUELLEN = {
 TAGE_HISTORIE = 14           # Rueckblickfenster fuer die Verlaesslichkeits-Pruefung
 MIN_TAGE_MIT_TREFFERN = 5    # ab so vielen "hatte etwas gefunden"-Tagen im Fenster gilt eine Quelle als verlaesslich
 
+MAIL_ARTEN = "Mail-Arten"    # Schluessel in der Historie: {art: {"tage": [...], "gemeldet": letzter Tag}}
+MAIL_ART_STILL_TAGE = 7      # Kalendertage ohne Mail; laenger als jede Feiertagsluecke der Boerse
+MAIL_ART_TAGE_MAX = 60       # so lange werden Empfangstage aufgehoben
+# Sammeltoepfe der Textsuche, keine eigene Mail-Art von TraderFox
+MAIL_ARTEN_OHNE = {"mail:traderfox", "mail:aktienmagazin"}
+
 
 def _lade_json(pfad, default):
     try:
@@ -84,6 +96,35 @@ def _zaehle_treffer(raw_pfad):
     if not isinstance(daten, list):
         return None   # Datei fehlt/kaputt != 0 Treffer - siehe main()
     return len(daten)
+
+
+def pruefe_mail_arten(rohsignale, arten, heute):
+    """Traegt die Empfangstage je Mail-Art in `arten` ein (wird veraendert) und gibt
+    die neu verstummten Arten als [(art, letzter_tag)] zurueck."""
+    for s in rohsignale:
+        art, tag = s.get("quelle_typ") or "", s.get("datum") or ""
+        if not art.startswith("mail:") or art in MAIL_ARTEN_OHNE or not tag or tag > heute:
+            continue
+        e = arten.setdefault(art, {"tage": []})
+        if tag not in e["tage"]:
+            e["tage"].append(tag)
+
+    def minus(tag, n):
+        return (datetime.strptime(tag, "%Y-%m-%d") - timedelta(days=n)).strftime("%Y-%m-%d")
+
+    verstummt = []
+    for art in sorted(arten):
+        e = arten[art]
+        e["tage"] = sorted(t for t in e["tage"] if t >= minus(heute, MAIL_ART_TAGE_MAX))
+        if not e["tage"]:
+            del arten[art]
+            continue
+        letzter = e["tage"][-1]
+        regelmaessig = sum(t > minus(letzter, TAGE_HISTORIE) for t in e["tage"]) >= MIN_TAGE_MIT_TREFFERN
+        if regelmaessig and letzter <= minus(heute, MAIL_ART_STILL_TAGE) and e.get("gemeldet") != letzter:
+            e["gemeldet"] = letzter
+            verstummt.append((art, letzter))
+    return verstummt
 
 
 def _ist_aktiv(cfg_schluessel):
@@ -158,6 +199,11 @@ def main():
                     verdaechtig.append((quelle, tage_mit_treffern, len(vergangene_tage)))
                 state[schluessel] = True
 
+    verstummt = []
+    mails = _lade_json(pfade.RAW_MAIL, None)
+    if _ist_aktiv("email") and isinstance(mails, list):
+        verstummt = pruefe_mail_arten(mails, historie.setdefault(MAIL_ARTEN, {}), heute)
+
     _speichere_json(pfade.QUELLEN_HISTORIE, historie)
     # State nur auf dasselbe Rueckblickfenster begrenzen wie die Historie,
     # sonst waechst er unbegrenzt (ein Eintrag pro Quelle+Tag mit gemeldetem
@@ -169,6 +215,14 @@ def main():
     state = {k: v for k, v in state.items() if k.rsplit("_", 1)[-1] >= aeltestes_datum}
     _speichere_json(pfade.QUELLEN_WATCHDOG_STATE, state)
 
+    if verstummt:
+        _sende_ntfy(
+            f"🔇 {len(verstummt)} TraderFox-Mail-Art(en) bleiben aus",
+            "\n".join(f"⚠️ {a.removeprefix('mail:')}: letzte Mail am {t[8:]}.{t[5:7]}." for a, t in verstummt)
+            + "\n\nBitte im Postfach nachsehen: abbestellt, eingestellt oder Betreff geändert?",
+        )
+        print("Quellen-Waechter: Mail-Arten verstummt: " + ", ".join(f"{a} seit {t}" for a, t in verstummt))
+
     if verdaechtig:
         zeilen = [f"⚠️ {q}: 0 Treffer heute, obwohl an {t}/{n} der letzten Tage etwas gefunden wurde"
                   for q, t, n in verdaechtig]
@@ -178,6 +232,8 @@ def main():
             "echtem Nullergebnis - Signal-Hub/config.json und die jeweilige Quelle pruefen.",
         )
         print("Quellen-Waechter: " + "; ".join(f"{q} 0 Treffer trotz Historie" for q, _, _ in verdaechtig))
+        return False
+    if verstummt:
         return False
 
     stand = ", ".join(

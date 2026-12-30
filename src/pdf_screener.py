@@ -143,6 +143,15 @@ KEIN_TICKER = {
     "REIT", "ADR", "GDR", "FAQ", "CPO", "COGS", "SG", "VR", "AR", "ML",
 }
 
+# "Fox Corp. (B)", "Alphabet (A)": meist die Aktiengattung, nicht der Ticker. Als
+# Ticker gelten A/B/C nur bei der Firma, die ihn wirklich traegt (bis 2026-12-31
+# landete Fox Corp. bei Barrick).
+GATTUNG_ODER_TICKER = {"A": "agilent", "B": "barrick", "C": "citi"}
+
+def ist_aktiengattung(name, ticker):
+    firma = GATTUNG_ODER_TICKER.get(ticker.upper())
+    return firma is not None and firma not in name.lower()
+
 def ist_abkuerzungs_definition(name, ticker):
     """True, wenn der Klammer-Ausdruck die Initialen der davorstehenden Woerter
     ist (z.B. 'Customer Data Platform (CDP)') -> dann KEIN Ticker."""
@@ -195,7 +204,7 @@ def extrahiere_aus_text(text, quelle_typ, quelle_datei, datum, seite=None, geseh
         name, ticker = m.group(1).strip(), m.group(2).upper()
         if ticker in KEIN_TICKER or len(name) < 3 or name.upper() in KEIN_TICKER:
             continue
-        if ist_abkuerzungs_definition(name, ticker):
+        if ist_abkuerzungs_definition(name, ticker) or ist_aktiengattung(name, ticker):
             continue
         k = (ticker, seite)
         if k in gesehen:
