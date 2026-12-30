@@ -267,6 +267,11 @@
                       color:var(--txt);background:var(--bg);border:1px solid var(--line);border-radius:9px}
   .notizfeld button{min-height:44px;padding:0 16px;border-radius:9px;border:1px solid var(--primary);background:transparent;
                     color:var(--primary);font:inherit;font-weight:600;cursor:pointer}
+  .wz{border-top:1px solid var(--line);padding:10px 0;font-size:14px;line-height:1.5} .wz .hinweis{margin-top:3px}
+  .wz-kopf{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:4px}
+  .wz-mehr{border-top:1px solid var(--line);font-size:13px;color:var(--muted)} .wz-mehr p{margin:0 0 8px}
+  .wz-mehr summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--primary);font-weight:600}
+  @media print{ .wz-mehr{display:none} }
   .notizfeld summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--primary);font-weight:600;font-size:14px}
   @media print{ .notizfeld,.zitat details{display:none} }
   /* Teil 3: privater Teil - nur im Browser mit Gist-Token, nie in Datei oder PDF */
@@ -715,7 +720,7 @@ function buecher(d){
   return [
     ['eins', 'Buch 1', 'Börse und Markt', [
       ['leitartikel', 'Leitartikel', d.leitartikel], ['bilanz', 'Wochenbilanz', (d.wochenbilanz || []).length], ['markt', 'Marktlage', 1],
-      ['termine', 'Termine der Woche', d.termine],
+      ['termine', 'Termine der Woche', d.termine], ['warnzeichen', 'Drei Warnzeichen für 2027', d.warnzeichen],
       ['gespraech', 'Im Gespräch', ((d.im_gespraech || {}).diskutiert || []).length + ((d.im_gespraech || {}).gelesen || []).length],
       ['nachrichten', 'Schlagzeilen der Börsenwoche', Object.keys((d.schlagzeilen || {}).themen || {}).length],
       ['sektoren', 'Sektoren und Rotation', ((d.marktlage || {}).rotation || {}).themen?.length],
@@ -765,6 +770,106 @@ function bilanzHtml(d){
         ? pz(-x.abstand_hoch_pct).replace('+', '') + ' unter dem 52W-Hoch' : 'am 52W-Hoch'}</div>` + kurve(x.verlauf) + '</div>').join('') +
     '</div><div class="hinweis">Woche = Schluss gegen den letzten Schluss der Vorwoche. Kurve: rund drei Monate. Quelle: Kursspeicher (Yahoo).</div>' +
     mehr('../Minervini/Minervini Dashboard.html#tab-technik', 'Indizes im Detail in Markets 360') + '</section>';
+}
+
+// ─── Drei Warnzeichen für 2027 (seit 2026-12-30, src/warnzeichen.py) ───────
+// Reine Anzeige. "Erreicht" nur, wo das Interview eine Zahl nennt. Eigene
+// Umsatz-Einträge liegen nur im privaten Gist (Dokument warnzeichen/ki-umsatz)
+// und werden erst im Browser eingemischt, nie in Ausgabe oder PDF.
+const wzTag = s => /^\d{4}-\d{2}-\d{2}/.test(s || '') ? s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(0, 4) : '–';
+const wzVz = (x, n = 1) => typeof x === 'number' ? x.toLocaleString('de-DE', {minimumFractionDigits:n, maximumFractionDigits:n, signDisplay:'exceptZero'}) : '–';
+function wzEintraege(text){          // eine Zeile: 31.01.2027 | OpenAI | 55 | Quelle
+  const ok = [], fehler = [];
+  String(text || '').split('\n').map(z => z.trim()).filter(Boolean).slice(0, 80).forEach(z => {
+    const [tag, anbieter, wert, ...rest] = z.split('|').map(x => x.trim());
+    const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(tag || '');
+    const iso = m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : '';
+    const echt = iso && !isNaN(new Date(iso + 'T12:00:00Z')) && new Date(iso + 'T12:00:00Z').toISOString().slice(0, 10) === iso;
+    const mrd = /^\d+([.,]\d+)?$/.test(wert || '') ? parseFloat(wert.replace(',', '.')) : NaN;
+    const quelle = rest.join(' | ').slice(0, 200);
+    if(echt && anbieter && mrd > 0 && quelle) ok.push({tag:iso, anbieter:anbieter.slice(0, 40), mrd, quelle});
+    else fehler.push(z);
+  });
+  return {ok, fehler};
+}
+function wzUmsatz(offen, eigene){    // je Anbieter die zwei neuesten Stände, eigener Eintrag gewinnt am selben Tag
+  const alle = new Map(), schl = x => x.anbieter.toLowerCase() + '~' + x.tag;
+  (offen || []).forEach(x => alle.set(schl(x), x));
+  (eigene || []).forEach(x => alle.set(schl(x), Object.assign({eigen:true}, x)));
+  const je = new Map();
+  [...alle.values()].sort((a, b) => b.tag.localeCompare(a.tag)).forEach(x => {
+    const k = x.anbieter.toLowerCase(); if(!je.has(k)) je.set(k, []); je.get(k).push(x); });
+  return [...je.values()].map(l => ({neu:l[0], alt:l[1] || null}));
+}
+function wzUmsatzHtml(w, eigene){
+  const zeilen = wzUmsatz(w.ki_umsatz, eigene);
+  const neuester = zeilen.map(z => z.neu.tag).sort().pop();
+  const alt = neuester && (Date.now() - new Date(neuester + 'T12:00:00')) / 864e5 > 100;
+  return zeilen.map(z => `<div>${esc(z.neu.anbieter)}: <b>${zahlDe(z.neu.mrd, z.neu.mrd % 1 ? 1 : 0)} Mrd. $</b> aufs Jahr hochgerechnet ` +
+    `(${wzTag(z.neu.tag)}${z.neu.eigen ? ', dein Eintrag' : ''})${z.alt ? `, davor ${zahlDe(z.alt.mrd, z.alt.mrd % 1 ? 1 : 0)} (${wzTag(z.alt.tag)})` : ''}</div>`).join('') +
+    (alt ? '<div class="hinweis warn">Umsatzstand älter als 100 Tage. Bitte neue Zahlen eintragen.</div>' : '');
+}
+function warnzeichenHtml(d){
+  const w = d.warnzeichen;
+  if(!w) return '';
+  const p = w.produktivitaet, o = w.oel || {}, b = w.banken || {}, t = w.token_verlauf || [], m = w.marken || {};
+  const fehlt = '<div class="hinweis">Diese Woche nicht abrufbar.</div>';
+  const fred = (id, name) => `<a href="https://fred.stlouisfed.org/series/${id}" target="_blank" rel="noopener noreferrer">${name}</a>`;
+  const punkt = (titel, chip, inhalt) => `<div class="wz"><div class="wz-kopf"><b>${titel}</b>${chip}</div>${inhalt}</div>`;
+  const ohne = '<span class="chip">keine Marke genannt</span>';
+  const pv = p && p.vor_quartal;
+  const neu = t[t.length - 1], vor = t[t.length - 2], erst = t[0];
+  const preis = x => typeof x === 'number' ? zahlDe(x, 2) + ' $' : '–';
+  const sorte = (x, name) => x ? `<div>${name}: <b>${preis(x.preis)}</b> je Fass (${wzTag(x.stand)}), an ${esc(x.tage_ueber)} der letzten ${esc(x.tage)} gemeldeten Tage über ${zahlDe(m.oel_ueber)} $</div>` : '';
+  const oelChip = [['Brent', o.brent], ['WTI', o.wti]].filter(x => x[1]).map(([n, x]) =>
+    `<span class="chip ${x.ueber ? 'gelb' : 'gruen'}">${n} ${x.ueber ? 'über' : 'unter'} ${zahlDe(m.oel_ueber)} $</span>`).join(' ');
+  return '<section class="karte" id="warnzeichen"><div class="eyebrow">🚨 Drei Warnzeichen für 2027</div>' +
+    `<div class="hinweis" style="margin:0 0 6px">🎙 ${esc((w.interview || {}).text)} <b>Reine Anzeige: Als Warnsignal für Aktien ist keiner der Punkte historisch belegt.</b></div>` +
+    punkt('1 · Produktivität und Lohnkosten (USA)', p ? `<span class="chip ${p.erreicht ? 'gelb' : 'gruen'}">${p.erreicht ? 'erreicht' : 'nicht erreicht'}</span>` : '',
+      p ? `<div>Produktivität <b>${wzVz(p.produktivitaet_pct)} %</b>, Lohnstückkosten <b>${wzVz(p.lohnstueck_pct)} %</b> zum Vorjahr (${esc(p.stand)})</div>` +
+        `<div class="hinweis">Marke: Produktivität unter ${zahlDe(m.produktivitaet_unter)} % und zugleich Lohnstückkosten über ${zahlDe(m.lohnstueck_ueber)} %.` +
+        (pv ? ` Quartal davor: ${wzVz(pv.produktivitaet_pct)} % und ${wzVz(pv.lohnstueck_pct)} %.` : '') + '</div>' : fehlt) +
+    punkt('2 · KI-Umsatz und Token-Preise', ohne, `<div id="wz-umsatz">${wzUmsatzHtml(w, [])}</div>` +
+      (neu ? `<div>Token-Preis im Mittel: <b>${preis(neu.alle)}</b> je 1 Mio. Token` +
+        (neu.grosse != null ? `, neue Modelle von OpenAI, Anthropic und Google: <b>${preis(neu.grosse)}</b>` : '') + ` (${wzTag(neu.tag)})</div>` +
+        `<div class="hinweis">${vor ? `Ausgabe davor: ${preis(vor.alle)} und ${preis(vor.grosse)}. Beginn ${wzTag(erst.tag)}: ${preis(erst.alle)} und ${preis(erst.grosse)}.`
+          : 'Erste Messung. Ein Verlauf entsteht ab der nächsten Ausgabe.'}</div>` : fehlt) + '<div id="wz-eingabe"></div>') +
+    punkt('3 · Stress bei Banken und Krediten', ohne,
+      (b.aufschlag ? `<div>Zinsaufschlag riskanter US-Firmenanleihen: <b>${zahlDe(b.aufschlag.pct, 2)} %</b>, in 13 Wochen ${wzVz(b.aufschlag.diff_pp, 2)} Prozentpunkte (${wzTag(b.aufschlag.stand)})</div>` : '') +
+      (b.aktien ? `<div>US-Bankaktien in 13 Wochen: <b>${pz(b.aktien.banken_pct)}</b>, S&amp;P 500 ${pz(b.aktien.sp500_pct)} (${wzTag(b.aktien.stand)})</div>` : '') +
+      (b.aufschlag || b.aktien ? '' : fehlt) +
+      '<div class="hinweis">Ersatzwerte: Für die im Interview genannten Kreditausfall-Versicherungen (CDS) der Banken gibt es keine freie Datenreihe.</div>') +
+    punkt('Dazu · Ölpreis', oelChip, (sorte(o.brent, 'Brent') + sorte(o.wti, 'WTI') || fehlt) +
+      `<div class="hinweis">Im Interview als Risiko genannt: anhaltend über ${zahlDe(m.oel_ueber)} $. Sorte und Dauer sind offen.</div>`) +
+    '<details class="wz-mehr"><summary>Wie belastbar ist das? Quellen</summary>' +
+    '<p>Kein Verkaufssignal, ohne Wirkung auf Ampel, Score oder Kandidaten.</p>' +
+    '<p><b>Punkt 1:</b> Seit 1990 traf das in 16 Quartalen zu, verteilt auf 8 Phasen. Der S&amp;P 500 stand 12 Monate später im Median 13,8 % höher, nach den übrigen Quartalen 12,0 %. ' +
+    'Ein Warnwert für Aktien ist damit nicht belegt (ohne Dividenden, heutiger Datenstand, gerechnet am 30.12.2026).</p>' +
+    '<p><b>Punkt 2 und 3:</b> Historisch nicht geprüft. <b>Öl:</b> Ein Zusammenhang mit dem S&amp;P 500 ist seit 1995 nicht belegt (Makro-Simulator).</p>' +
+    '<p><b>Token-Preis:</b> Median der Listenpreise bei OpenRouter, 3 Teile Eingabe zu 1 Teil Ausgabe. „Neue Modelle“ sind höchstens ein Jahr alt. Der Wert ändert sich auch, wenn Modelle dazukommen oder wegfallen.</p>' +
+    '<p><b>KI-Umsatz:</b> Letzter Stand aufs Jahr hochgerechnet. Die Anbieter rechnen unterschiedlich, deshalb nur je Anbieter vergleichen.</p>' +
+    `<p>Quellen: ${fred('OPHNFB', 'Produktivität')}, ${fred('ULCNFB', 'Lohnstückkosten')}, ${fred('BAMLH0A0HYM2', 'Zinsaufschlag (ICE BofA)')}, ${fred('DCOILBRENTEU', 'Brent')}, ${fred('DCOILWTICO', 'WTI')} über FRED; ` +
+    'Bankaktien: ETF KBE gegen SPY (Yahoo); <a href="https://openrouter.ai/models" target="_blank" rel="noopener noreferrer">OpenRouter</a>; ' +
+    `<a href="${esc(w.ki_umsatz_link)}" target="_blank" rel="noopener noreferrer">KI-Umsatz (Yahoo Finance, 05.12.2026)</a>.</p></details></section>`;
+}
+function wzEingabe(d, sp, eigene){   // nur mit Gist-Token, schreibt nur auf Knopfdruck
+  const host = document.getElementById('wz-eingabe'), umsatz = document.getElementById('wz-umsatz');
+  if(!host || !umsatz || !d.warnzeichen) return;
+  umsatz.innerHTML = wzUmsatzHtml(d.warnzeichen, eigene);
+  host.innerHTML = `<details class="notizfeld"><summary>🔒 KI-Umsatz eintragen${eigene.length ? ` (${eigene.length})` : ''}</summary>` +
+    '<label for="wz-text" class="hinweis">Einmal im Quartal genügt. Eine Zeile je Stand: Datum | Anbieter | Milliarden Dollar | Quelle. Beispiel: 31.01.2027 | OpenAI | 55 | Handelsblatt. Nur in deinem privaten Gist.</label>' +
+    `<textarea id="wz-text">${esc(eigene.map(x => [wzTag(x.tag), x.anbieter, String(x.mrd).replace('.', ','), x.quelle].join(' | ')).join('\n'))}</textarea>` +
+    '<button type="button" id="wz-speichern">Speichern</button><div class="hinweis" id="wz-meldung" role="status"></div></details>';
+  const knopf = document.getElementById('wz-speichern'), meldung = document.getElementById('wz-meldung');
+  knopf.onclick = () => {
+    const {ok, fehler} = wzEintraege(document.getElementById('wz-text').value);
+    if(fehler.length){ meldung.textContent = 'Nicht gespeichert. Diese Zeile passt nicht: ' + fehler[0]; return; }
+    knopf.disabled = true; meldung.textContent = 'Speichert …';
+    sp.doc('warnzeichen/ki-umsatz').set({liste:ok, stand:new Date().toISOString()}).then(() => {
+      wzEingabe(d, sp, ok);
+      document.querySelector('#wz-eingabe summary').textContent = `Gespeichert: ${ok.length} ${ok.length === 1 ? 'Eintrag' : 'Einträge'}`;
+    }, () => { knopf.disabled = false; meldung.textContent = 'Nicht gespeichert, keine Verbindung zum Gist. Dein Text bleibt hier stehen.'; });
+  };
 }
 
 function sektorenHtml(d){
@@ -1052,7 +1157,7 @@ async function ladeDossier(){
 
   const buch2 = regionHtml(d) + themenHtml(d) + impulseHtml(d) + wetterHtml(d);
   $('#inhalt').innerHTML = kopfHtml(d) +
-    buchkopfHtml(d, 'eins') + bilanzHtml(d) + spalten(marktlageHtml(d), termineHtml(d), true) +
+    buchkopfHtml(d, 'eins') + bilanzHtml(d) + spalten(marktlageHtml(d), termineHtml(d), true) + warnzeichenHtml(d) +
     '<section class="karte privat" id="privat" hidden></section>' +
     spalten(gespraechHtml(d), nachrichtenHtml(d)) + spalten(sektorenHtml(d), trichterHtml(d)) + top10Html(d) +
     '<section class="karte privat" id="traderfox" hidden></section>' +
@@ -1188,8 +1293,8 @@ async function pStufe2(G, g){
 }
 // Seit 2026-12-22: eigene Notizen (Lange, Robbins, Minervini ...), eine je Zeile.
 // Liegen NUR im Daten-Gist (privat-impulse.daten.json, Dokument notizen/aktuell),
-// jede Woche erscheint eine andere. Einzige Stelle dieser Seite, die schreibt,
-// und nur auf Knopfdruck; andere Dateien des Gists bleiben unberuehrt.
+// jede Woche erscheint eine andere. Geschrieben wird hier und
+// beim KI-Umsatz (wzEingabe), nur auf Knopfdruck; andere Dateien des Gists bleiben unberuehrt.
 const NOTIZ_DATEI = 'privat-impulse.daten.json';
 const notizZeilen = t => String(t || '').split('\n').map(z => z.trim()).filter(Boolean).slice(0, 60).map(z => z.slice(0, 400));
 function wochenZahl(kw){          // fortlaufend ueber den Jahreswechsel, wie wochen_impulse.wochen_nummer
@@ -1341,8 +1446,12 @@ async function ladePrivat(d){
     host.innerHTML = kopf + pPositionen(d, daten.trades) + pFokus(d, daten.watchlist, daten.planned) +
       pWatchlistTermine(d, stufe2, daten) + '<div id="p-traderfox"></div>' + pZitate(d, lex) +
       (sp ? `<div id="p-notiz">${pNotiz(d, notizen)}</div>` : '<div class="hinweis">Eigene Notizen gerade nicht lesbar.</div>') +
-      `<div class="hinweis">Nur gelesen, bis auf deine Notizen auf Knopfdruck. ${mehr('../heute.html', 'Zur Fokus-Ansicht Heute')}</div>`;
+      `<div class="hinweis">Nur gelesen, bis auf deine Notizen und den KI-Umsatz auf Knopfdruck. ${mehr('../heute.html', 'Zur Fokus-Ansicht Heute')}</div>`;
     if(sp) notizBinden(d, sp);
+    if(sp) try{
+      const u = ((await sp.doc('warnzeichen/ki-umsatz').get()).data() || {}).liste;
+      wzEingabe(d, sp, Array.isArray(u) ? u.filter(x => x && x.tag && x.anbieter && x.mrd > 0) : []);
+    }catch(e){ /* Karte bleibt mit den oeffentlichen Werten stehen */ }
     ladeTraderfox(d, G);
     const ol = document.querySelector('.toc [data-buch="eins"] ol');
     if(ol && !ol.querySelector('a[href="#privat"]')){
