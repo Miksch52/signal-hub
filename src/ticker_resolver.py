@@ -42,6 +42,7 @@ TICKER_MAP = {
     "hugo boss": "BOSS.DE", "duerr": "DUE.DE", "dürr": "DUE.DE", "bechtle": "BC8.DE",
     "infineon": "IFX.DE", "sartorius": "SRT.DE", "merck": "MRK.DE", "basf": "BAS.DE",
     "deutsche bank": "DBK.DE", "munich re": "MUV2.DE", "münchener rück": "MUV2.DE",
+    "münchener rückversicherungs-gesellschaft": "MUV2.DE",
     "mercedes": "MBG.DE", "bmw": "BMW.DE", "volkswagen": "VOW3.DE", "vw": "VOW3.DE",
     "fresenius": "FRE.DE", "henkel": "HEN3.DE", "beiersdorf": "BEI.DE",
     "ams-osram": "AMS.SW", "ams osram": "AMS.SW", "melexis": "MELE.BR",
@@ -84,11 +85,13 @@ def _passt(query, kandidat_name):
     return klein <= gross
 
 def guess_ticker(name):
+    """Kuratierte Map, nur ganze Woerter: als blosse Teilfolge landeten SimilarWeb,
+    Draegerwerk und Norwegian Cruise ("rwe") bei RWE, Axalta bei AXA (bis 2026-12-31)."""
     nl = (name or "").lower().strip()
     if not nl:
         return None
     for key, sym in TICKER_MAP.items():
-        if key in nl:
+        if re.search(r"(?<!\w)" + re.escape(key) + r"(?!\w)", nl):
             return sym
     return None
 
