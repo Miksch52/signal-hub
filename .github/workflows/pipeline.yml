@@ -133,13 +133,13 @@ jobs:
 
       - name: Kursspeicher-Skript holen (nur src/kursspeicher.py)
         if: steps.faellig.outputs.ja == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: signal-hub-werkzeug
           sparse-checkout: src/kursspeicher.py
           sparse-checkout-cone-mode: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: steps.faellig.outputs.ja == 'true'
         with:
           python-version: '3.12'
@@ -483,7 +483,7 @@ jobs:
       # Unterstrich-Dateien (Listen, Korrektur-Protokoll) bleiben lokal.
       - name: Zustands-Waechter-Ergebnis fuer den deploy-Job bereitstellen
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: zustand-waechter-signal-hub
           path: ${{ runner.temp }}/zustand-waechter
@@ -552,7 +552,7 @@ jobs:
       # Zustands-Waechter (seit 2026-12-11): nur diese eine Datei aus dem
       # signal-hub-Repo, der Job hat sonst keinen Signal-Hub-Code.
       - name: Zustands-Waechter holen (nur src/zustand_waechter.py)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: signal-hub-werkzeug
           sparse-checkout: src/zustand_waechter.py
@@ -680,7 +680,7 @@ jobs:
 
       - name: Zustands-Waechter-Ergebnis fuer den deploy-Job bereitstellen
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: zustand-waechter-price-action-hub
           path: ${{ runner.temp }}/zustand-waechter
@@ -755,7 +755,7 @@ jobs:
       # Zustands-Waechter (seit 2026-12-11): nur diese eine Datei aus dem
       # signal-hub-Repo, der Job hat sonst keinen Signal-Hub-Code.
       - name: Zustands-Waechter holen (nur src/zustand_waechter.py)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: signal-hub-werkzeug
           sparse-checkout: src/zustand_waechter.py
@@ -829,7 +829,7 @@ jobs:
 
       - name: Zustands-Waechter-Ergebnis fuer den deploy-Job bereitstellen
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: zustand-waechter-rotation-dashboard
           path: ${{ runner.temp }}/zustand-waechter
@@ -1139,7 +1139,7 @@ jobs:
       # Sicherung vom 2026-12-11 liegt unter _sicherung/2026-12-11/.
       - name: Zustands-Waechter-Ergebnisse der drei Datenjobs herunterladen
         if: always()
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: zustand-waechter-*
           merge-multiple: true

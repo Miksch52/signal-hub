@@ -31,10 +31,10 @@ jobs:
             echo "::warning::GEMINI_API_KEY fehlt - keine Auswertung."
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.da.outputs.ja == 'true'
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: steps.da.outputs.ja == 'true'
         with:
           python-version: '3.12'
